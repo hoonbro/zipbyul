@@ -95,6 +95,28 @@ class MolitAdapter(BaseAdapter):
         logger.info("[MOLIT] 완료 신규 %d건", total_new)
         return total_new
 
+    def backfill_rent(self, months_back: int) -> int:
+        """전월세(APT/빌라/오피스텔) 과거 N개월 백필.
+
+        과거 계약이 TRANSACTION_NEW 알림·피드로 쏟아지지 않도록 이벤트 발행을 끈다.
+        """
+        self.emit_event = _noop_emit  # 인스턴스 속성이 메서드를 가려 발행 차단
+        months = list(reversed(_recent_months(months_back)))
+        rent_endpoints = [e for e in self._ENDPOINTS if e[3] == "JEONSE"]
+        total_new = 0
+        for (src, svc_name, operation, trade_type), (lawd_cd, gu_name) in product(
+            rent_endpoints, SEOUL_GU.items(),
+        ):
+            for ym in months:
+                try:
+                    total_new += self._collect_one(
+                        src, svc_name, operation, lawd_cd, gu_name, ym, trade_type,
+                    )
+                except Exception as e:
+                    logger.warning("[백필 %s] %s/%s 실패: %s", src, lawd_cd, ym, e)
+        logger.info("[MOLIT 백필] 전월세 %d개월 완료 — 신규 %d건", months_back, total_new)
+        return total_new
+
     def _collect_one(
         self, source_code: str, svc_name: str, operation: str,
         lawd_cd: str, gu_name: str, deal_ymd: str, trade_type: str,
@@ -204,6 +226,10 @@ class MolitAdapter(BaseAdapter):
                     logger.debug("행 스킵: %s — %s", e, item)
 
         return new_count
+
+
+def _noop_emit(*args, **kwargs) -> None:
+    pass
 
 
 def _parse_price(val: str | None) -> int | None:

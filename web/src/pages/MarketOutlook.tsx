@@ -116,6 +116,7 @@ function SoonIndexCard({ name, desc }: { name: string; desc: string }) {
         </span>
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted">{desc}</p>
+      <p className="mt-2 text-[11px] text-muted-2">집별 자체 산정 참고 지표 · 투자 추천이 아니에요</p>
     </section>
   )
 }

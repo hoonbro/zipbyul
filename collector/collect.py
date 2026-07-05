@@ -237,15 +237,26 @@ def backfill_calendar() -> None:
     logger.info("calendar 백필 완료: 공고 %d건", len(rows))
 
 
+def backfill_rent(months: int) -> None:
+    """전월세 실거래 과거 N개월 백필 (이벤트 미발행 — 알림·피드 안전)."""
+    with httpx.Client(timeout=30) as client:
+        MolitAdapter(client).backfill_rent(months)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--source", help="특정 소스만 실행 (applyhome/lh/molit/ecos)")
     p.add_argument("--schedule", action="store_true", help="스케줄러 데몬 모드")
     p.add_argument("--backfill-calendar", action="store_true",
                    help="기존 공고에서 calendar_items 재생성 (외부 호출 없음)")
+    p.add_argument("--backfill-rent", type=int, metavar="MONTHS",
+                   help="전월세 과거 N개월 백필 (예: 36 = 3년). 이벤트 미발행")
     args = p.parse_args()
 
-    if args.backfill_calendar:
+    if args.backfill_rent:
+        backfill_rent(args.backfill_rent)
+        close_pool()
+    elif args.backfill_calendar:
         backfill_calendar()
         close_pool()
     elif args.schedule:

@@ -43,13 +43,13 @@ _ADAPTERS = {
 }
 
 
-def run_all(source_filter: str | None = None) -> None:
+def run_all(source_filter: str | None = None, trigger: str = "CRON") -> None:
     with httpx.Client(timeout=30) as client:
         for name, cls in _ADAPTERS.items():
             if source_filter and source_filter not in name:
                 continue
             logger.info("▶ %s 시작", name)
-            cls(client).run_logged()
+            cls(client).run_logged(trigger)
             logger.info("✓ %s 완료", name)
 
 
@@ -70,6 +70,8 @@ def run_scheduled() -> None:
     sched.add_job(lambda: run_all("molit"),     CronTrigger(hour="6,18", minute=0))
     # ECOS — 1일 1회 (09:00)
     sched.add_job(lambda: run_all("ecos"),      CronTrigger(hour=9, minute=0))
+    # 자체 지수(시장온도·전세온도) — 매주 월요일 10:00 (주간 실거래 반영)
+    sched.add_job(run_indices, CronTrigger(day_of_week="mon", hour=10, minute=0))
 
     logger.info("스케줄러 시작 (Ctrl-C로 종료)")
     try:
@@ -105,7 +107,7 @@ def drain_collection_jobs() -> None:
 
     logger.info("▶ 수기 수집 잡 #%s (%s) 시작", job_id, source)
     try:
-        run_all(source)
+        run_all(source, trigger="MANUAL")
         status, message = "SUCCESS", None
     except Exception as e:  # noqa: BLE001 — 잡 실패는 기록하고 스케줄러는 계속
         status, message = "FAILED", str(e)[:500]
@@ -216,6 +218,15 @@ def drain_manual_announcements() -> None:
             conn.commit()
 
 
+def run_indices() -> None:
+    """자체 산출 지수(시장온도·전세온도) 주간 배치."""
+    from jipbyul_collector.indices.temperature import run_index_computation
+
+    logger.info("▶ 자체 지수 산출 시작")
+    run_index_computation()
+    logger.info("✓ 자체 지수 산출 완료")
+
+
 def backfill_calendar() -> None:
     """외부 호출 없이 기존 housing_announcements 날짜 필드에서 calendar_items 재생성."""
     from jipbyul_collector.common.db import get_conn
@@ -243,6 +254,12 @@ def backfill_rent(months: int) -> None:
         MolitAdapter(client).backfill_rent(months)
 
 
+def backfill_tx(months: int, sido: str | None) -> None:
+    """전 거래유형 과거 N개월 백필 (이벤트 미발행). sido=LAWD 접두사(41=경기)."""
+    with httpx.Client(timeout=30) as client:
+        MolitAdapter(client).backfill_transactions(months, sido)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--source", help="특정 소스만 실행 (applyhome/lh/molit/ecos)")
@@ -251,9 +268,21 @@ def main() -> None:
                    help="기존 공고에서 calendar_items 재생성 (외부 호출 없음)")
     p.add_argument("--backfill-rent", type=int, metavar="MONTHS",
                    help="전월세 과거 N개월 백필 (예: 36 = 3년). 이벤트 미발행")
+    p.add_argument("--backfill-tx", type=int, metavar="MONTHS",
+                   help="전 거래유형 과거 N개월 백필 (V21 경기 편입 1회용). 이벤트 미발행")
+    p.add_argument("--sido", metavar="LAWD_PREFIX",
+                   help="--backfill-tx 대상 시/도 LAWD 접두사 (예: 41=경기). 생략 시 전체")
+    p.add_argument("--indices", action="store_true",
+                   help="자체 지수(시장온도·전세온도) 1회 산출")
     args = p.parse_args()
 
-    if args.backfill_rent:
+    if args.indices:
+        run_indices()
+        close_pool()
+    elif args.backfill_tx:
+        backfill_tx(args.backfill_tx, args.sido)
+        close_pool()
+    elif args.backfill_rent:
         backfill_rent(args.backfill_rent)
         close_pool()
     elif args.backfill_calendar:

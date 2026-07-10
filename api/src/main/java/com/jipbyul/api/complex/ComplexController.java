@@ -3,8 +3,7 @@ package com.jipbyul.api.complex;
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.complex.dto.ComplexDetail;
-import com.jipbyul.api.complex.dto.ComplexSearchItem;
-import java.util.List;
+import com.jipbyul.api.complex.dto.ComplexSearchResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,12 +20,9 @@ public class ComplexController {
     }
 
     @GetMapping
-    public List<ComplexSearchItem> search(
-            @RequestParam String gu,
+    public ComplexSearchResponse search(
+            @RequestParam(required = false) String gu,
             @RequestParam(required = false) String q) {
-        if (gu == null || gu.isBlank()) {
-            throw new ApiException(ErrorCode.INVALID_REGION, "자치구(gu)가 필요합니다.");
-        }
         return service.search(gu, q);
     }
 

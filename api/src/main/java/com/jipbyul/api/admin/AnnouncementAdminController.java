@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AnnouncementAdminController {
 
     private static final Set<String> SH_SUPPLY = Set.of("YOUTH_SAFE_HOUSE", "LONG_TERM_JEONSE");
+    private static final String QUEUE_COLUMNS =
+            "id, status, announcement_id, message, requested_at, processed_at, "
+                    + "payload ->> 'title' AS title, "
+                    + "payload ->> 'supplyType' AS supply_type, "
+                    + "payload ->> 'guName' AS gu_name";
 
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
@@ -40,7 +46,74 @@ public class AnnouncementAdminController {
     }
 
     @PostMapping
-    public QueueItem enqueue(@RequestBody AnnouncementCommand command) {
+    public QueueItem enqueue(
+            @RequestBody AnnouncementCommand command,
+            @RequestParam(defaultValue = "false") boolean draft) {
+        if (draft) {
+            validateDraft(command);
+        } else {
+            validatePublish(command);
+        }
+
+        String payload = serialize(command);
+        String status = draft ? "DRAFT" : "PENDING";
+        return jdbcClient.sql("""
+                INSERT INTO manual_announcement_queue (payload, status)
+                VALUES (:payload::jsonb, :status)
+                RETURNING
+                """ + QUEUE_COLUMNS)
+                .param("payload", payload)
+                .param("status", status)
+                .query(AnnouncementAdminController::map)
+                .single();
+    }
+
+    @PostMapping("/{id}/publish")
+    public QueueItem publish(@PathVariable long id) {
+        String payload = jdbcClient.sql("""
+                SELECT payload::text
+                FROM manual_announcement_queue
+                WHERE id = :id AND status = 'DRAFT'
+                """)
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.ANNOUNCEMENT_NOT_FOUND,
+                        "임시저장 공고를 찾을 수 없습니다."));
+
+        AnnouncementCommand command = deserialize(payload);
+        validatePublish(command);
+
+        return jdbcClient.sql("""
+                UPDATE manual_announcement_queue
+                SET status = 'PENDING',
+                    message = NULL,
+                    announcement_id = NULL,
+                    requested_at = now(),
+                    processed_at = NULL
+                WHERE id = :id AND status = 'DRAFT'
+                RETURNING
+                """ + QUEUE_COLUMNS)
+                .param("id", id)
+                .query(AnnouncementAdminController::map)
+                .single();
+    }
+
+    @GetMapping
+    public List<QueueItem> list(@RequestParam(defaultValue = "20") int limit) {
+        return jdbcClient.sql("""
+                SELECT
+                """ + QUEUE_COLUMNS + "\n" + """
+                FROM manual_announcement_queue
+                ORDER BY requested_at DESC
+                LIMIT :limit
+                """)
+                .param("limit", Math.min(Math.max(limit, 1), 100))
+                .query(AnnouncementAdminController::map)
+                .list();
+    }
+
+    private void validatePublish(AnnouncementCommand command) {
         String supplyType = trim(command.supplyType());
         if (!SH_SUPPLY.contains(supplyType)) {
             throw new ApiException(ErrorCode.INVALID_ENUM,
@@ -55,34 +128,35 @@ public class AnnouncementAdminController {
         if (start != null && end != null && end.isBefore(start)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "접수 마감이 접수 시작보다 빠릅니다.");
         }
+    }
 
-        String payload;
+    private void validateDraft(AnnouncementCommand command) {
+        String supplyType = trim(command.supplyType());
+        if (!supplyType.isBlank() && !SH_SUPPLY.contains(supplyType)) {
+            throw new ApiException(ErrorCode.INVALID_ENUM,
+                    "supplyType은 YOUTH_SAFE_HOUSE/LONG_TERM_JEONSE 중 하나여야 합니다.");
+        }
+        LocalDate start = parseDate(command.applyStart(), "applyStart");
+        LocalDate end = parseDate(command.applyEnd(), "applyEnd");
+        if (start != null && end != null && end.isBefore(start)) {
+            throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "접수 마감이 접수 시작보다 빠릅니다.");
+        }
+    }
+
+    private String serialize(AnnouncementCommand command) {
         try {
-            payload = objectMapper.writeValueAsString(command);
+            return objectMapper.writeValueAsString(command);
         } catch (JsonProcessingException e) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "입력 직렬화에 실패했습니다.");
         }
-        return jdbcClient.sql("""
-                INSERT INTO manual_announcement_queue (payload)
-                VALUES (:payload::jsonb)
-                RETURNING id, status, announcement_id, message, requested_at, processed_at
-                """)
-                .param("payload", payload)
-                .query(AnnouncementAdminController::map)
-                .single();
     }
 
-    @GetMapping
-    public List<QueueItem> list(@RequestParam(defaultValue = "20") int limit) {
-        return jdbcClient.sql("""
-                SELECT id, status, announcement_id, message, requested_at, processed_at
-                FROM manual_announcement_queue
-                ORDER BY requested_at DESC
-                LIMIT :limit
-                """)
-                .param("limit", Math.min(Math.max(limit, 1), 100))
-                .query(AnnouncementAdminController::map)
-                .list();
+    private AnnouncementCommand deserialize(String payload) {
+        try {
+            return objectMapper.readValue(payload, AnnouncementCommand.class);
+        } catch (JsonProcessingException e) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "임시저장 입력을 읽을 수 없습니다.");
+        }
     }
 
     private void requireRegion(String guName) {
@@ -121,7 +195,10 @@ public class AnnouncementAdminController {
                 rs.getObject("announcement_id", Long.class),
                 rs.getString("message"),
                 rs.getObject("requested_at", OffsetDateTime.class),
-                rs.getObject("processed_at", OffsetDateTime.class));
+                rs.getObject("processed_at", OffsetDateTime.class),
+                rs.getString("title"),
+                rs.getString("supply_type"),
+                rs.getString("gu_name"));
     }
 
     public record AnnouncementCommand(
@@ -140,5 +217,6 @@ public class AnnouncementAdminController {
 
     public record QueueItem(
             long id, String status, Long announcementId, String message,
-            OffsetDateTime requestedAt, OffsetDateTime processedAt) {}
+            OffsetDateTime requestedAt, OffsetDateTime processedAt,
+            String title, String supplyType, String guName) {}
 }

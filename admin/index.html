@@ -6,46 +6,81 @@
   <meta name="robots" content="noindex" />
   <title>집별 운영 콘솔</title>
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b0e11;
+      --surface: #10151a;
+      --float: #161c23;
+      --line: rgba(255,255,255,.07);
+      --line-strong: rgba(251,191,36,.24);
+      --ink: #e9edf1;
+      --muted: #98a2ae;
+      --faint: #6c7683;
+      --amber: #fbbf24;
+      --on-amber: #1a1405;
+      --up: #4ade80;
+      --down: #f87171;
+      --blue: #7da9ff;
+    }
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 24px; max-width: 1000px; margin: 0 auto;
+      margin: 0; padding: 24px; max-width: 1280px; margin: 0 auto;
       font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0b0e14; color: #cdd7e4;
+      background: var(--bg); color: var(--ink);
     }
-    h1 { font-size: 20px; margin: 0 0 4px; }
-    .sub { color: #6b7688; font-size: 12px; margin-bottom: 20px; }
-    section { background: #131825; border: 1px solid rgba(255,255,255,.07); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    h2 { font-size: 14px; margin: 0 0 12px; color: #9aa7ff; }
-    label { font-size: 12px; color: #8a97ab; }
+    .topbar { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .logo { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:var(--amber); color:var(--on-amber); font-weight:900; }
+    h1 { font-size: 20px; margin: 0; }
+    .sub { color: var(--faint); font-size: 12px; }
+    .pill { display:inline-flex; align-items:center; border-radius:7px; padding:4px 10px; border:1px solid rgba(251,191,36,.35); background:rgba(251,191,36,.12); color:var(--amber); font:700 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
+    #workerMeta { margin-left:auto; color:var(--faint); font:500 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    section { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    section.primary { border-color: var(--line-strong); }
+    h2 { font-size: 14px; margin: 0 0 12px; color: var(--ink); }
+    h2 .badge { color: var(--amber); font:700 12px ui-monospace, SFMono-Regular, Menlo, monospace; margin-right:6px; }
+    label { font-size: 12px; color: var(--muted); }
     input, select {
-      background: #0b0e14; border: 1px solid rgba(255,255,255,.12); color: #e7edf5;
+      background: var(--bg); border: 1px solid rgba(255,255,255,.12); color: var(--ink);
       border-radius: 8px; padding: 8px 10px; font: inherit; width: 320px; max-width: 100%;
     }
     input[type=date], select { width: auto; }
     button {
-      background: #3df5c5; color: #04201a; border: 0; border-radius: 8px;
+      background: var(--amber); color: var(--on-amber); border: 0; border-radius: 9px;
       padding: 7px 12px; font: inherit; font-weight: 700; cursor: pointer; margin: 2px;
     }
-    button.ghost { background: #1d2435; color: #cdd7e4; border: 1px solid rgba(255,255,255,.12); }
+    button.ghost { background: var(--float); color: var(--ink); border: 1px solid rgba(255,255,255,.12); }
+    button.secondary { background: rgba(251,191,36,.12); color: var(--amber); border: 1px solid rgba(251,191,36,.35); }
+    button.tiny { padding: 4px 9px; border-radius: 7px; font-size: 11px; }
     button:disabled { opacity: .5; cursor: default; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
-    th { color: #6b7688; font-weight: 600; }
+    th { color: var(--faint); font-weight: 600; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-    .PENDING { background: rgba(255,206,90,.15); color: #ffce5a; }
-    .RUNNING { background: rgba(91,168,255,.15); color: #5ba8ff; }
-    .SUCCESS, .DONE { background: rgba(61,245,197,.15); color: #3df5c5; }
-    .FAILED  { background: rgba(255,123,136,.15); color: #ff7b88; }
-    .muted { color: #6b7688; }
-    #msg { font-size: 12px; min-height: 16px; color: #ff7b88; }
-    .ok { color: #3df5c5 !important; }
+    .DRAFT { background: rgba(152,162,174,.16); color: var(--muted); }
+    .PENDING { background: rgba(251,191,36,.15); color: var(--amber); }
+    .RUNNING { background: rgba(125,169,255,.15); color: var(--blue); }
+    .SUCCESS, .DONE { background: rgba(74,222,128,.15); color: var(--up); }
+    .FAILED  { background: rgba(248,113,113,.15); color: var(--down); }
+    .muted { color: var(--faint); }
+    a { color: var(--blue); }
+    #msg { font-size: 12px; min-height: 16px; color: var(--down); }
+    .ok { color: var(--up) !important; }
   </style>
 </head>
 <body>
-  <h1>집별 운영 콘솔</h1>
-  <div class="sub">내부 전용 · /internal API (X-Internal-Token 필요)</div>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">Z</span>
+      <div>
+        <h1>집별 운영 콘솔</h1>
+        <div class="sub">내부 전용 · /internal API (X-Internal-Token 필요)</div>
+      </div>
+    </div>
+    <span class="pill">INTERNAL</span>
+    <span id="workerMeta">마지막 워커 실행 —</span>
+  </header>
 
   <section>
     <h2>인증</h2>
@@ -57,8 +92,8 @@
     </div>
   </section>
 
-  <section>
-    <h2>수기 배치</h2>
+  <section class="primary">
+    <h2><span class="badge">B1</span>백오피스 · 수동 수집 실행</h2>
     <div class="row">
       <span class="muted">수집 실행:</span>
       <button class="run-collect" data-source="applyhome">applyhome</button>
@@ -82,8 +117,8 @@
     </tr></thead><tbody></tbody></table>
   </section>
 
-  <section>
-    <h2>SH 공공임대 공고 추가 <span class="muted" style="font-size:11px">· 청년안심주택·장기전세 수동 등록 (큐 → 수집기 적재)</span></h2>
+  <section class="primary">
+    <h2><span class="badge">B2</span>백오피스 · 수동 공고 입력 <span class="muted" style="font-size:11px">· 청년안심주택·장기전세 (DRAFT → PENDING)</span></h2>
     <div class="row" style="margin-bottom:8px">
       <select id="aType">
         <option value="YOUTH_SAFE_HOUSE">청년안심주택</option>
@@ -101,17 +136,18 @@
     </div>
     <div class="row">
       <input id="aUrl" placeholder="원문 링크 (선택)" />
-      <button id="addAnn">큐 등록</button>
+      <button class="ghost" id="saveDraft">임시저장</button>
+      <button id="addAnn">검토 후 발행</button>
     </div>
     <table id="annq" style="margin-top:12px"><thead><tr>
-      <th>#</th><th>상태</th><th>공고ID</th><th>메시지</th><th>요청</th>
+      <th>#</th><th>상태</th><th>제목</th><th>유형</th><th>지역</th><th>공고ID</th><th>메시지</th><th>요청</th><th>작업</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
   <section>
-    <h2>소스 헬스 <button class="ghost" id="refreshHealth" style="float:right">새로고침</button></h2>
+    <h2><span class="badge">B1</span>소스 헬스 <button class="ghost" id="refreshHealth" style="float:right">새로고침</button></h2>
     <table id="health"><thead><tr>
-      <th>소스</th><th>등급</th><th>최근 성공</th><th>최근 실패</th><th>실패 사유</th><th>건수</th><th>노출</th>
+      <th>소스</th><th>등급</th><th>방식</th><th>최근 성공</th><th>최근 실패</th><th>실패 사유</th><th>24h 건수</th><th>연속실패</th><th>노출</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
@@ -122,10 +158,18 @@
     </tr></thead><tbody></tbody></table>
   </section>
 
+  <section>
+    <h2>실행 로그 <span class="muted" style="font-size:11px">· CRON 스케줄 + MANUAL 수동 전체</span></h2>
+    <table id="logs"><thead><tr>
+      <th>#</th><th>소스</th><th>상태</th><th>트리거</th><th>수집</th><th>신규</th><th>중복</th><th>시작</th><th>종료</th><th>사유</th>
+    </tr></thead><tbody></tbody></table>
+  </section>
+
   <script>
     const TOKEN_KEY = 'jb_internal_token';
     const $ = (s) => document.querySelector(s);
     const msg = $('#msg');
+    const workerMeta = $('#workerMeta');
 
     function getToken() { return sessionStorage.getItem(TOKEN_KEY) || ''; }
     $('#token').value = getToken();
@@ -156,6 +200,10 @@
     }
 
     const fmt = (s) => s ? s.replace('T', ' ').slice(5, 19) : '—';
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+    const typeLabel = (t) => ({ YOUTH_SAFE_HOUSE: '청년안심주택', LONG_TERM_JEONSE: '장기전세' }[t] || t || '—');
 
     async function loadHealth() {
       try {
@@ -164,14 +212,39 @@
           <tr>
             <td>${r.name} <span class="muted">${r.sourceCode}</span></td>
             <td>${r.grade}</td>
+            <td class="muted">${r.collectType}</td>
             <td>${fmt(r.lastSuccessAt)}</td>
             <td>${fmt(r.lastFailureAt)}</td>
             <td class="muted">${r.lastFailureReason || '—'}</td>
-            <td>${r.recentCollectCount}</td>
+            <td>${r.count24h}</td>
+            <td>${r.consecutiveFailureCount || 0}</td>
             <td>${r.displayAvailable ? '✓' : '✗'}</td>
           </tr>`).join('');
         note('연결됨', true);
       } catch (e) { note('소스 헬스 로드 실패: ' + e.message); }
+    }
+
+    async function loadLogs() {
+      try {
+        const rows = await api('/internal/admin/collect/logs?limit=30');
+        $('#logs tbody').innerHTML = rows.map((l) => `
+          <tr>
+            <td>${l.id}</td>
+            <td>${esc(l.sourceCode)}</td>
+            <td><span class="tag ${esc(l.status)}">${esc(l.status)}</span></td>
+            <td class="muted">${esc(l.trigger)}</td>
+            <td>${l.fetchedCount ?? '—'}</td>
+            <td>${l.newCount ?? l.fetchedCount ?? '—'}</td>
+            <td>${l.duplicateCount ?? '—'}</td>
+            <td class="muted">${fmt(l.startedAt)}</td>
+            <td class="muted">${fmt(l.finishedAt)}</td>
+            <td class="muted">${esc(l.failureReason || '—')}</td>
+          </tr>`).join('');
+        const latest = rows[0];
+        workerMeta.textContent = latest
+          ? `마지막 워커 실행 ${fmt(latest.startedAt)} · 처리 ${latest.fetchedCount ?? 0}건 · 신규 ${latest.newCount ?? latest.fetchedCount ?? 0}건`
+          : '마지막 워커 실행 —';
+      } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
     }
 
     async function loadJobs() {
@@ -223,42 +296,70 @@
         $('#annq tbody').innerHTML = rows.map((q) => `
           <tr>
             <td>${q.id}</td>
-            <td><span class="tag ${q.status}">${q.status}</span></td>
+            <td><span class="tag ${esc(q.status)}">${esc(q.status)}</span></td>
+            <td>${esc(q.title || '(제목 없음)')}</td>
+            <td class="muted">${esc(typeLabel(q.supplyType))}</td>
+            <td class="muted">${esc(q.guName || '—')}</td>
             <td class="muted">${q.announcementId || '—'}</td>
-            <td class="muted">${q.message || '—'}</td>
+            <td class="muted">${esc(q.message || '—')}</td>
             <td class="muted">${fmt(q.requestedAt)}</td>
+            <td>${q.status === 'DRAFT' ? `<button class="tiny secondary publish-ann" data-id="${q.id}">발행</button>` : '—'}</td>
           </tr>`).join('');
+        document.querySelectorAll('.publish-ann').forEach((b) => {
+          b.onclick = async () => {
+            try {
+              const q = await api(`/internal/admin/announcement/${b.dataset.id}/publish`, { method: 'POST' });
+              note(`임시저장 #${q.id} 발행 대기열 등록`, true);
+              loadAnnQueue();
+            } catch (e) { note('임시저장 발행 실패: ' + e.message); }
+          };
+        });
       } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
     }
 
-    $('#addAnn').onclick = async () => {
+    function annPayload() {
+      return {
+        title: $('#aTitle').value.trim() || null,
+        supplyType: $('#aType').value,
+        guName: $('#aGu').value.trim() || null,
+        dongName: $('#aDong').value.trim() || null,
+        applyStart: $('#aStart').value || null,
+        applyEnd: $('#aEnd').value || null,
+        winnerDate: $('#aWinner').value || null,
+        contractDate: $('#aContract').value || null,
+        sourceUrl: $('#aUrl').value.trim() || null,
+      };
+    }
+
+    function clearAnnForm() {
+      $('#aTitle').value = ''; $('#aGu').value = ''; $('#aDong').value = ''; $('#aUrl').value = '';
+      $('#aStart').value = ''; $('#aEnd').value = ''; $('#aWinner').value = ''; $('#aContract').value = '';
+    }
+
+    async function submitAnn(draft) {
       const title = $('#aTitle').value.trim();
       const guName = $('#aGu').value.trim();
-      if (!title || !guName) { note('제목과 자치구를 입력하세요.'); return; }
+      if (!draft && (!title || !guName)) { note('발행하려면 제목과 자치구를 입력하세요.'); return; }
       try {
-        const q = await api('/internal/admin/announcement', { method: 'POST', body: {
-          title,
-          supplyType: $('#aType').value,
-          guName,
-          dongName: $('#aDong').value.trim() || null,
-          applyStart: $('#aStart').value || null,
-          applyEnd: $('#aEnd').value || null,
-          winnerDate: $('#aWinner').value || null,
-          contractDate: $('#aContract').value || null,
-          sourceUrl: $('#aUrl').value.trim() || null,
-        } });
-        note(`공고 큐 #${q.id} 등록됨 (수집기 처리 대기)`, true);
-        $('#aTitle').value = ''; $('#aDong').value = ''; $('#aUrl').value = '';
+        const q = await api(`/internal/admin/announcement${draft ? '?draft=true' : ''}`, {
+          method: 'POST',
+          body: annPayload(),
+        });
+        note(draft ? `임시저장 #${q.id} 저장됨` : `공고 큐 #${q.id} 등록됨 (수집기 처리 대기)`, true);
+        clearAnnForm();
         loadAnnQueue();
-      } catch (e) { note('공고 큐 등록 실패: ' + e.message); }
-    };
+      } catch (e) { note((draft ? '임시저장' : '공고 큐 등록') + ' 실패: ' + e.message); }
+    }
+
+    $('#saveDraft').onclick = () => submitAnn(true);
+    $('#addAnn').onclick = () => submitAnn(false);
 
     $('#saveToken').onclick = () => {
       sessionStorage.setItem(TOKEN_KEY, $('#token').value.trim());
       note('토큰 저장됨', true);
-      loadHealth(); loadJobs(); loadPolicy(); loadAnnQueue();
+      loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnQueue();
     };
-    $('#refreshHealth').onclick = loadHealth;
+    $('#refreshHealth').onclick = () => { loadHealth(); loadLogs(); };
 
     document.querySelectorAll('.run-collect').forEach((b) => {
       b.onclick = async () => {
@@ -277,8 +378,8 @@
       } catch (e) { note('알림 워커 실행 실패: ' + e.message); }
     };
 
-    if (getToken()) { loadHealth(); loadJobs(); loadPolicy(); loadAnnQueue(); }
-    setInterval(() => { loadJobs(); loadAnnQueue(); }, 3000);
+    if (getToken()) { loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnQueue(); }
+    setInterval(() => { loadJobs(); loadLogs(); loadAnnQueue(); }, 3000);
   </script>
 </body>
 </html>

@@ -3,6 +3,7 @@ package com.jipbyul.api.watch;
 import com.jipbyul.api.user.AnonymousUserService;
 import com.jipbyul.api.watch.dto.ComplexSummaryItem;
 import com.jipbyul.api.watch.dto.RegionSummaryItem;
+import com.jipbyul.api.watch.dto.WatchComplexAlertRequest;
 import com.jipbyul.api.watch.dto.WatchComplexRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,6 +51,17 @@ public class WatchController {
             @Valid @RequestBody WatchComplexRequest request) {
         anonymousUserService.requireActive(anonymousId);
         watchService.addComplex(anonymousId, request.guName(), request.complexNorm(), request.displayName());
+    }
+
+    @PatchMapping("/complexes/alert")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateComplexAlert(
+            @RequestHeader("X-Anonymous-Id") UUID anonymousId,
+            @RequestParam String guName,
+            @RequestParam String complexNorm,
+            @Valid @RequestBody WatchComplexAlertRequest request) {
+        anonymousUserService.requireActive(anonymousId);
+        watchService.updateComplexAlert(anonymousId, guName, complexNorm, request.txAlertEnabled());
     }
 
     @DeleteMapping("/complexes")

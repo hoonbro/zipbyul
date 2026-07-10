@@ -16,6 +16,7 @@ export interface MarketOutlookCard {
 
 export interface UrgentEvent {
   eventId: number
+  refId: number
   eventType: string
   title: string
   regionName: string | null
@@ -24,21 +25,46 @@ export interface UrgentEvent {
   baseScore: number
   stars: number
   sourceName: string | null
+  supplyType: string | null
+  priceCap: boolean | null
+  marginGrade: string | null
+  marginHouseType: string | null
+  marginManwon: number | null
+  depositManwon: number | null
+  winnerAnnounceDate: string | null
 }
 
 export interface RegionSummaryItem {
   regionName: string
+  sidoName: string | null
   announcementCount: number
   deadlineCount: number
   recentTransactionCount: number
+}
+
+export interface ComplexActiveAnnouncement {
+  id: number
+  title: string
+  supplyType: string
+  applyStart: string | null
+  applyEnd: string | null
 }
 
 export interface ComplexSearchItem {
   complexNorm: string
   displayName: string
   guName: string
+  dongName: string | null
+  buildYear: number | null
+  latestSalePriceManwon: number | null
   transactionCount: number
   lastContractDate: string | null
+  activeAnnouncement: ComplexActiveAnnouncement | null
+}
+
+export interface ComplexSearchResponse {
+  items: ComplexSearchItem[]
+  suggestions: ComplexSearchItem[]
 }
 
 export interface ComplexTrendPoint {
@@ -62,7 +88,9 @@ export interface ComplexDetail {
   complexNorm: string
   displayName: string
   guName: string
+  dongName: string | null
   buildYear: number | null
+  recentTransactionCount: number
   saleTrend: ComplexTrendPoint[]
   bandSummary: ComplexBandSummary[]
   recentTransactions: RecentTransaction[]
@@ -76,6 +104,7 @@ export interface ComplexSummaryItem {
   latestSalePriceManwon: number | null
   latestSaleContractDate: string | null
   openAnnouncementCount: number
+  txAlertEnabled: boolean
 }
 
 export interface DeviceResponse {
@@ -122,6 +151,7 @@ export interface RecentTransaction {
   jibun: string | null
   landAreaM2: number | null
   monthlyRentManwon: number | null
+  prevPriceManwon: number | null
 }
 
 export interface FeedHome {
@@ -148,6 +178,17 @@ export interface HousePriceOutlook {
   disclaimer: string
 }
 
+export interface SelfIndex {
+  indexCode: string
+  name: string
+  region: string
+  regionName: string
+  current: { periodStart: string; value: number; band: string; changeFromPrevWeek: number | null }
+  history: { periodStart: string; value: number }[]
+  lastComputedAt: string
+  disclaimer: string
+}
+
 export interface CalendarItem {
   eventId: number
   refType: string
@@ -163,6 +204,7 @@ export interface CalendarItem {
   marginGrade: string | null
   priceCap: boolean | null
   unranked: boolean | null
+  currentRate: number | null
 }
 
 export interface UnitMargin {
@@ -199,6 +241,10 @@ export interface AnnouncementSummary {
   winnerAnnounceDate: string | null
   sourceName: string
   sourceUrl: string | null
+  marginGrade: string | null
+  marginHouseType: string | null
+  marginManwon: number | null
+  priceCap: boolean | null
 }
 
 export interface AnnouncementList {
@@ -217,6 +263,34 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   margin: AnnouncementMargin | null
 }
 
+export interface SourceStatusItem {
+  sourceCode: string
+  name: string
+  grade: string
+  lastSuccessAt: string | null
+  displayAvailable: boolean
+}
+
+export interface DataPreview {
+  anonymousIdMasked: string
+  deviceCount: number
+  watchRegionCount: number
+  watchComplexCount: number
+  interestTypeCount: number
+  notificationCount: number
+}
+
+export interface RegionGroupRegion {
+  bjdCode: string
+  guName: string
+  announcementCount: number
+  transactionCount: number
+}
+
+export interface RegionGroups {
+  sidos: { sidoCode: string; sidoName: string; regions: RegionGroupRegion[] }[]
+}
+
 export interface Preferences {
   anonymousId: string
   alertLevel: string
@@ -226,6 +300,6 @@ export interface Preferences {
   dailyDigestTime: string | null
   dndStart: string | null
   dndEnd: string | null
-  watchRegions: { guName: string; bjdCode: string | null }[]
+  watchRegions: { guName: string; bjdCode: string | null; sidoName: string | null }[]
   updatedAt: string
 }

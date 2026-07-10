@@ -26,7 +26,7 @@ export default function AppBoot({ children }: { children: ReactNode }) {
 
   if (state.phase === 'loading') {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-2">
+      <div className="flex h-full items-center justify-center text-sm text-muted">
         집별 시작 중…
       </div>
     )
@@ -35,12 +35,12 @@ export default function AppBoot({ children }: { children: ReactNode }) {
   if (state.phase === 'error') {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-sm font-semibold text-ink">시작 중 문제가 발생했어요</p>
-        <p className="text-xs text-muted-2">{state.message}</p>
+        <p className="text-sm font-bold text-ink">시작 중 문제가 발생했어요</p>
+        <p className="text-xs text-muted">{state.message}</p>
         <button
           type="button"
           onClick={retry}
-          className="rounded-lg bg-mint px-4 py-2 text-sm font-bold text-mint-ink"
+          className="rounded-btn bg-lime px-4 py-2 text-sm font-extrabold text-on-lime transition active:scale-[.97]"
         >
           다시 시도
         </button>

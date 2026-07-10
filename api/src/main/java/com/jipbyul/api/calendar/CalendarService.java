@@ -6,10 +6,12 @@ import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.common.Times;
 import com.jipbyul.api.margin.SafetyMarginService;
 import com.jipbyul.api.margin.dto.AnnouncementMargin;
+import com.jipbyul.api.region.RegionScope;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.stereotype.Service;
@@ -25,12 +27,18 @@ public class CalendarService {
         this.marginService = marginService;
     }
 
-    public List<CalendarItemDto> find(LocalDate from, LocalDate to, String eventType, String region) {
+    public List<CalendarItemDto> find(LocalDate from, LocalDate to, List<String> eventTypes, String region,
+            RegionScope scope, UUID anonymousId) {
         if (from.isAfter(to)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "from은 to보다 이전이어야 합니다.");
         }
-        if (region != null && !region.isBlank()) {
+        boolean hasRegion = region != null && !region.isBlank();
+        if (hasRegion) {
             requireRegion(region);
+            scope = null;   // region이 오면 scope 무시(계약: 배타)
+        }
+        if (scope == RegionScope.WATCH && anonymousId == null) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "scope=WATCH에는 X-Anonymous-Id가 필요합니다.");
         }
 
         StringBuilder sql = new StringBuilder("""
@@ -47,20 +55,28 @@ public class CalendarService {
                 LEFT JOIN source_registry sr ON sr.source_code = COALESCE(ha.source_code, pe.source_code)
                 WHERE ci.event_date BETWEEN :from AND :to
                 """);
-        if (eventType != null && !eventType.isBlank()) {
-            sql.append(" AND ci.event_type = :eventType");
+        if (!eventTypes.isEmpty()) {
+            sql.append(" AND ci.event_type IN (:eventTypes)");
         }
-        if (region != null && !region.isBlank()) {
+        if (hasRegion) {
             sql.append(" AND ci.gu_name = :region");
+        }
+        if (scope != null && scope != RegionScope.ALL) {
+            sql.append(scope.condition("ci.gu_name"));
         }
         sql.append(" ORDER BY ci.event_date, ci.event_type");
 
         StatementSpec spec = jdbcClient.sql(sql.toString()).param("from", from).param("to", to);
-        if (eventType != null && !eventType.isBlank()) {
-            spec = spec.param("eventType", eventType);
+        if (!eventTypes.isEmpty()) {
+            spec = spec.param("eventTypes", eventTypes);
         }
-        if (region != null && !region.isBlank()) {
+        if (hasRegion) {
             spec = spec.param("region", region);
+        }
+        if (scope == RegionScope.SEOUL || scope == RegionScope.GYEONGGI) {
+            spec = spec.param("scopeSido", scope.sidoCode());
+        } else if (scope == RegionScope.WATCH) {
+            spec = spec.param("scopeAnonId", anonymousId);
         }
 
         LocalDate today = Times.today();
@@ -78,8 +94,25 @@ public class CalendarService {
                     rs.getString("supply_type"),
                     rs.getString("source_name"),
                     rs.getString("source_url"),
-                    null, null, null);
+                    null, null, null, null);
         }).list();
+
+        // W4/M5 기준금리 카드 「현재 N%」 — 최신 BASE_RATE 스냅샷을 RATE_DECISION 행에 부착
+        if (items.stream().anyMatch(it -> "RATE_DECISION".equals(it.eventType()))) {
+            Double rate = jdbcClient.sql("""
+                    SELECT value FROM market_index_snapshots
+                    WHERE index_code = 'BASE_RATE'
+                    ORDER BY base_month DESC LIMIT 1
+                    """)
+                    .query(Double.class)
+                    .optional()
+                    .orElse(null);
+            if (rate != null) {
+                items = items.stream()
+                        .map(it -> "RATE_DECISION".equals(it.eventType()) ? it.withCurrentRate(rate) : it)
+                        .toList();
+            }
+        }
 
         List<Long> announcementIds = items.stream()
                 .filter(it -> "ANNOUNCEMENT".equals(it.refType()))

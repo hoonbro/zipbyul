@@ -27,9 +27,13 @@ class EcosAdapter(BaseAdapter):
     def run(self) -> int:
         start, end = _period()
         new_count = 0
+        fetched_count = 0
         new_count += self._collect_csi(start, end)
+        fetched_count += self._last_collect_total
         new_count += self._collect_base_rate(start, end)
+        fetched_count += self._last_collect_total
         logger.info("[ECOS] 신규 스냅샷 %d건", new_count)
+        self.record_collect_stats(fetched_count, new_count)
         return new_count
 
     def _collect_csi(self, start: str, end: str) -> int:
@@ -82,4 +86,6 @@ class EcosAdapter(BaseAdapter):
         r = self.client.get(url, timeout=20)
         r.raise_for_status()
         d = r.json()
-        return d.get("StatisticSearch", {}).get("row", []), d
+        rows = d.get("StatisticSearch", {}).get("row", [])
+        self._last_collect_total = sum(1 for row in rows if row.get("DATA_VALUE") is not None)
+        return rows, d

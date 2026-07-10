@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from './api'
 import type {
@@ -5,16 +6,23 @@ import type {
   AnnouncementList,
   CalendarItem,
   ComplexDetail,
-  ComplexSearchItem,
+  ComplexSearchResponse,
   ComplexSummaryItem,
+  DataPreview,
   FeedHome,
   HousePriceOutlook,
   NotificationLogItem,
   Preferences,
   RecentTransaction,
+  RegionGroups,
   RegionItem,
   RegionSummaryItem,
+  SelfIndex,
+  SourceStatusItem,
 } from './types'
+
+/** 지역범위 4단 (F3/F4·RG5/RG6) */
+export type RegionScope = 'WATCH' | 'SEOUL' | 'GYEONGGI' | 'ALL'
 
 export function useFeedHome() {
   return useQuery({
@@ -58,10 +66,22 @@ export function useSavePreferences() {
   })
 }
 
-export function useHousePriceOutlook() {
+export function useHousePriceOutlook(region = 'SEOUL') {
+  const qs = new URLSearchParams({ region })
   return useQuery({
-    queryKey: ['market-index', 'house-price-outlook'],
-    queryFn: () => apiFetch<HousePriceOutlook>('/v1/market-index/house-price-outlook'),
+    queryKey: ['market-index', 'house-price-outlook', region],
+    queryFn: () => apiFetch<HousePriceOutlook>(`/v1/market-index/house-price-outlook?${qs.toString()}`),
+  })
+}
+
+/** 자체 산출 지수(Y1/RG4) — 데이터 없으면 503, 재시도 안 함. */
+export function useSelfIndex(indexCode: 'MARKET_TEMP' | 'JEONSE_TEMP', region: string, range = '12w') {
+  const path = indexCode === 'MARKET_TEMP' ? 'market-temp' : 'jeonse-temp'
+  return useQuery({
+    queryKey: ['market-index', path, region, range],
+    retry: false,
+    queryFn: () =>
+      apiFetch<SelfIndex>(`/v1/market-index/${path}?region=${region}&range=${range}`),
   })
 }
 
@@ -69,7 +89,9 @@ export interface CalendarParams {
   from?: string
   to?: string
   type?: string
+  types?: string[]
   region?: string
+  scope?: RegionScope
 }
 
 export function useCalendar(params: CalendarParams) {
@@ -77,18 +99,28 @@ export function useCalendar(params: CalendarParams) {
   if (params.from) qs.set('from', params.from)
   if (params.to) qs.set('to', params.to)
   if (params.type) qs.set('type', params.type)
+  for (const t of params.types ?? []) qs.append('types', t)
   if (params.region) qs.set('region', params.region)
+  if (params.scope) qs.set('scope', params.scope)
   const query = qs.toString()
   return useQuery({
     queryKey: ['calendar', params],
-    queryFn: () => apiFetch<CalendarItem[]>(`/v1/calendar${query ? `?${query}` : ''}`),
+    queryFn: () =>
+      apiFetch<CalendarItem[]>(`/v1/calendar${query ? `?${query}` : ''}`, {
+        withAnonymousId: params.scope === 'WATCH',
+      }),
   })
 }
 
 export interface AnnouncementParams {
   region?: string
+  regions?: string[]
+  scope?: RegionScope
   supplyType?: string
-  openOnly?: boolean
+  supplyTypes?: string[]
+  marginGrades?: string[]
+  status?: 'OPEN' | 'UPCOMING' | 'CLOSED'
+  deadlineWithin?: number
   page?: number
   size?: number
 }
@@ -96,14 +128,22 @@ export interface AnnouncementParams {
 export function useAnnouncements(params: AnnouncementParams) {
   const qs = new URLSearchParams()
   if (params.region) qs.set('region', params.region)
+  for (const r of params.regions ?? []) qs.append('regions', r)
+  if (params.scope) qs.set('scope', params.scope)
   if (params.supplyType) qs.set('supplyType', params.supplyType)
-  if (params.openOnly) qs.set('openOnly', 'true')
+  for (const s of params.supplyTypes ?? []) qs.append('supplyTypes', s)
+  for (const g of params.marginGrades ?? []) qs.append('marginGrades', g)
+  if (params.status) qs.set('status', params.status)
+  if (params.deadlineWithin != null) qs.set('deadlineWithin', String(params.deadlineWithin))
   if (params.page != null) qs.set('page', String(params.page))
   if (params.size != null) qs.set('size', String(params.size))
   const query = qs.toString()
   return useQuery({
     queryKey: ['announcements', params],
-    queryFn: () => apiFetch<AnnouncementList>(`/v1/announcements${query ? `?${query}` : ''}`),
+    queryFn: () =>
+      apiFetch<AnnouncementList>(`/v1/announcements${query ? `?${query}` : ''}`, {
+        withAnonymousId: params.scope === 'WATCH',
+      }),
   })
 }
 
@@ -138,11 +178,13 @@ export function useComplexSearch(gu: string | null, q: string) {
   const term = q.trim()
   return useQuery({
     queryKey: ['complexes', gu, term],
-    enabled: !!gu,
+    // gu 선택화(C1 "전체" 탭 기본) — 전체 지역 검색은 검색어가 있을 때만
+    enabled: !!gu || term.length > 0,
     queryFn: () => {
-      const qs = new URLSearchParams({ gu: gu! })
+      const qs = new URLSearchParams()
+      if (gu) qs.set('gu', gu)
       if (term) qs.set('q', term)
-      return apiFetch<ComplexSearchItem[]>(`/v1/complexes?${qs.toString()}`)
+      return apiFetch<ComplexSearchResponse>(`/v1/complexes?${qs.toString()}`)
     },
   })
 }
@@ -181,6 +223,21 @@ export function useRemoveWatchComplex() {
   })
 }
 
+export function useUpdateWatchComplexAlert() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { guName: string; complexNorm: string; txAlertEnabled: boolean }) => {
+      const qs = new URLSearchParams({ guName: input.guName, complexNorm: input.complexNorm })
+      return apiFetch<void>(`/v1/watch/complexes/alert?${qs.toString()}`, {
+        method: 'PATCH',
+        body: { txAlertEnabled: input.txAlertEnabled },
+        withAnonymousId: true,
+      })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['watch', 'complexes'] }),
+  })
+}
+
 export function useRegions(gu: string | null) {
   return useQuery({
     queryKey: ['regions', gu],
@@ -193,6 +250,8 @@ export interface RecentTransactionParams {
   region?: string
   dong?: string
   bjdCode?: string
+  bjdCodes?: string[]
+  scope?: RegionScope
   tradeType?: string
   areaMin?: number
   areaMax?: number
@@ -205,6 +264,9 @@ export interface RecentTransactionParams {
   contractFrom?: string
   contractTo?: string
   recentDays?: number
+  rentMin?: number
+  rentMax?: number
+  sortConverted?: boolean
 }
 
 export function useRecentTransactions(params: RecentTransactionParams) {
@@ -212,6 +274,8 @@ export function useRecentTransactions(params: RecentTransactionParams) {
   if (params.region) qs.set('region', params.region)
   if (params.dong) qs.set('dong', params.dong)
   if (params.bjdCode) qs.set('bjdCode', params.bjdCode)
+  for (const code of params.bjdCodes ?? []) qs.append('bjdCodes', code)
+  if (params.scope) qs.set('scope', params.scope)
   if (params.tradeType) qs.set('tradeType', params.tradeType)
   if (params.areaMin != null) qs.set('areaMin', String(params.areaMin))
   if (params.areaMax != null) qs.set('areaMax', String(params.areaMax))
@@ -224,13 +288,55 @@ export function useRecentTransactions(params: RecentTransactionParams) {
   if (params.contractFrom) qs.set('contractFrom', params.contractFrom)
   if (params.contractTo) qs.set('contractTo', params.contractTo)
   if (params.recentDays != null) qs.set('recentDays', String(params.recentDays))
+  if (params.rentMin != null) qs.set('rentMin', String(params.rentMin))
+  if (params.rentMax != null) qs.set('rentMax', String(params.rentMax))
+  if (params.sortConverted) qs.set('sortConverted', 'true')
   const query = qs.toString()
   return useQuery({
     queryKey: ['transactions', 'recent', params],
     queryFn: () =>
-      apiFetch<{ items: RecentTransaction[]; notice: string }>(
+      apiFetch<{ items: RecentTransaction[]; totalCount: number; notice: string }>(
         `/v1/transactions/recent${query ? `?${query}` : ''}`,
+        { withAnonymousId: params.scope === 'WATCH' },
       ),
+  })
+}
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener('online', cb)
+  window.addEventListener('offline', cb)
+  return () => {
+    window.removeEventListener('online', cb)
+    window.removeEventListener('offline', cb)
+  }
+}
+
+/** X3 오프라인 감지 — online/offline 이벤트 구독 */
+export function useOnline() {
+  return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true)
+}
+
+export function useSourceStatus() {
+  return useQuery({
+    queryKey: ['source-status'],
+    queryFn: () => apiFetch<SourceStatusItem[]>('/v1/source-status'),
+  })
+}
+
+/** 삭제 프리뷰(D1/D2) — 다이얼로그 열릴 때만 조회 */
+export function useDataPreview(enabled: boolean) {
+  return useQuery({
+    queryKey: ['me', 'data-preview'],
+    enabled,
+    queryFn: () => apiFetch<DataPreview>('/v1/me/data', { withAnonymousId: true }),
+  })
+}
+
+/** 시/도 계층 지역 목록(RG1/RG2·온보딩) — gu 없이 /v1/regions 호출 */
+export function useRegionGroups() {
+  return useQuery({
+    queryKey: ['regions', 'groups'],
+    queryFn: () => apiFetch<RegionGroups>('/v1/regions'),
   })
 }
 

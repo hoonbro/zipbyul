@@ -1,7 +1,5 @@
 package com.jipbyul.api.region;
 
-import com.jipbyul.api.region.dto.RegionItem;
-import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,8 +15,12 @@ public class RegionController {
         this.service = service;
     }
 
+    /** gu 없으면 시/도 그룹(RegionGroups), 있으면 해당 구의 동 목록(RegionItem[]). */
     @GetMapping
-    public List<RegionItem> dongs(@RequestParam(required = false) String gu) {
+    public Object list(@RequestParam(required = false) String gu) {
+        if (gu == null || gu.isBlank()) {
+            return service.groups();
+        }
         return service.dongs(gu);
     }
 }

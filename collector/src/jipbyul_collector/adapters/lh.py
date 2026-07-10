@@ -3,6 +3,7 @@ import json
 import logging
 
 from ..common.db import get_conn
+from ..common.regions import active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
 from .base import BaseAdapter
@@ -50,7 +51,7 @@ class LhNoticeAdapter(BaseAdapter):
     source_code = "LH_NOTICE"
 
     def run(self) -> int:
-        items, raw_pages = self._fetch_seoul()
+        items, raw_pages = self._fetch_in_scope()
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
@@ -79,12 +80,13 @@ class LhNoticeAdapter(BaseAdapter):
             )
             if is_new:
                 count += 1
-        logger.info("[%s] 서울 %d건 (신규 %d)", self.source_code, len(items), count)
+        logger.info("[%s] 대상지역 %d건 (신규 %d)", self.source_code, len(items), count)
+        self.record_collect_stats(len(items), count)
         return count
 
-    def _fetch_seoul(self) -> tuple[list[dict], list[dict]]:
-        """서울 공고만 필터링 (CNP_CD_NM 텍스트 기준). 전체 페이지 순회."""
-        seoul, raw_pages, page, pg_sz = [], [], 1, 100
+    def _fetch_in_scope(self) -> tuple[list[dict], list[dict]]:
+        """활성 시/도(서울·경기) 공고만 필터링 (CNP_CD_NM 텍스트 기준). 전체 페이지 순회."""
+        scoped, raw_pages, page, pg_sz = [], [], 1, 100
         while True:
             r = self.client.get(_LIST_URL, params={
                 "serviceKey": SERVICE_KEY,
@@ -101,9 +103,12 @@ class LhNoticeAdapter(BaseAdapter):
             batch = data[1].get("dsList", []) if isinstance(data, list) and len(data) > 1 else []
             total = int(batch[0].get("ALL_CNT", 0)) if batch else 0
 
-            seoul.extend(i for i in batch if "서울" in (i.get("CNP_CD_NM") or ""))
+            scoped.extend(
+                i for i in batch
+                if any(sido in (i.get("CNP_CD_NM") or "") for sido in active_sido_names())
+            )
 
             if page * pg_sz >= total:
                 break
             page += 1
-        return seoul, raw_pages
+        return scoped, raw_pages

@@ -12,6 +12,7 @@ import Announcements from './pages/Announcements'
 import AnnouncementDetail from './pages/AnnouncementDetail'
 import WatchRegions from './pages/WatchRegions'
 import Transactions from './pages/Transactions'
+import Notifications from './pages/Notifications'
 import NotificationSettings from './pages/NotificationSettings'
 
 // recharts가 무거워 차트 페이지는 코드스플릿
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
           { path: 'watch', element: <WatchRegions /> },
           { path: 'transactions', element: <Transactions /> },
           { path: 'complex', element: <ComplexDetail /> },
+          { path: 'notifications', element: <Notifications /> },
           { path: 'settings', element: <NotificationSettings /> },
         ],
       },

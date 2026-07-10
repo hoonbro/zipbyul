@@ -1,9 +1,13 @@
 package com.jipbyul.api.transaction;
 
+import com.jipbyul.api.region.RegionScope;
 import com.jipbyul.api.transaction.dto.RecentTransactionsResponse;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +27,9 @@ public class TransactionController {
             @RequestParam(required = false) String region,
             @RequestParam(required = false) String dong,
             @RequestParam(required = false) String bjdCode,
+            @RequestParam(required = false) List<String> bjdCodes,
+            @RequestParam(required = false) String scope,
+            @RequestHeader(name = "X-Anonymous-Id", required = false) UUID anonymousId,
             @RequestParam(required = false) String tradeType,
             @RequestParam(required = false) Double areaMin,
             @RequestParam(required = false) Double areaMax,
@@ -35,12 +42,16 @@ public class TransactionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate contractFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate contractTo,
             @RequestParam(required = false) Integer recentDays,
+            @RequestParam(required = false) Long rentMin,
+            @RequestParam(required = false) Long rentMax,
+            @RequestParam(required = false) Boolean sortConverted,
             @RequestParam(defaultValue = "20") int limit) {
         int bounded = Math.min(Math.max(limit, 1), 100);
         Integer boundedRecentDays = recentDays == null ? null : Math.min(Math.max(recentDays, 1), 30);
-        var filter = new TransactionFilter(region, dong, bjdCode, tradeType, areaMin, areaMax,
+        var filter = new TransactionFilter(region, dong, bjdCode, bjdCodes, RegionScope.parse(scope),
+                tradeType, areaMin, areaMax,
                 priceMin, priceMax, floorMin, floorMax, buildYearMin, buildYearMax,
-                contractFrom, contractTo, boundedRecentDays);
-        return service.recent(filter, bounded);
+                contractFrom, contractTo, boundedRecentDays, rentMin, rentMax, sortConverted);
+        return service.recent(filter, anonymousId, bounded);
     }
 }

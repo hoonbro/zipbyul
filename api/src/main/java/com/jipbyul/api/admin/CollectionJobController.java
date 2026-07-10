@@ -1,5 +1,6 @@
 package com.jipbyul.api.admin;
 
+import com.jipbyul.api.admin.dto.CollectJobLog;
 import com.jipbyul.api.admin.dto.CollectionJob;
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
@@ -56,6 +57,31 @@ public class CollectionJobController {
                 """)
                 .param("limit", Math.min(Math.max(limit, 1), 100))
                 .query(CollectionJobController::map)
+                .list();
+    }
+
+    /** B1 실행 로그 — CRON 스케줄 + MANUAL 수동 실행 전체(collect_job_log). */
+    @GetMapping("/logs")
+    public List<CollectJobLog> logs(@RequestParam(defaultValue = "30") int limit) {
+        return jdbcClient.sql("""
+                SELECT id, source_code, status, trigger, fetched_count, new_count,
+                       duplicate_count, failure_reason, started_at, finished_at
+                FROM collect_job_log
+                ORDER BY started_at DESC
+                LIMIT :limit
+                """)
+                .param("limit", Math.min(Math.max(limit, 1), 200))
+                .query((rs, n) -> new CollectJobLog(
+                        rs.getLong("id"),
+                        rs.getString("source_code"),
+                        rs.getString("status"),
+                        rs.getString("trigger"),
+                        (Integer) rs.getObject("fetched_count"),
+                        (Integer) rs.getObject("new_count"),
+                        (Integer) rs.getObject("duplicate_count"),
+                        rs.getString("failure_reason"),
+                        rs.getObject("started_at", OffsetDateTime.class),
+                        rs.getObject("finished_at", OffsetDateTime.class)))
                 .list();
     }
 

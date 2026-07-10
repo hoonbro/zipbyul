@@ -3,6 +3,7 @@ package com.jipbyul.api.transaction;
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.common.Times;
+import com.jipbyul.api.region.RegionScope;
 import com.jipbyul.api.transaction.dto.RecentTransactionsResponse;
 import com.jipbyul.api.transaction.dto.RecentTransactionsResponse.Item;
 import java.math.BigDecimal;
@@ -10,10 +11,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -23,14 +26,30 @@ public class TransactionService {
     public static final String NOTICE =
             "실거래가는 신고 후 등록되므로 최근 1~2주 데이터는 불완전할 수 있습니다.";
 
+    /** prev = 같은 단지·유형·유사 면적(±5㎡)의 직전 거래 — 「직전 +0.5억」 표기용(W1/W5/M6). */
     private static final String SELECT_PREFIX = """
             SELECT t.id, t.gu_name, t.dong_name, t.complex_name, t.trade_type,
                    t.area_m2, t.floor, t.price_manwon, t.contract_date, t.contract_month,
                    t.first_seen_at, sr.name AS source_name,
                    t.build_year, t.registered_at, t.building_dong, t.dealing_type,
-                   t.jibun, t.land_area_m2, t.monthly_rent_manwon
+                   t.jibun, t.land_area_m2, t.monthly_rent_manwon,
+                   prev.price_manwon AS prev_price_manwon
             FROM real_estate_transactions t
             JOIN source_registry sr ON sr.source_code = t.source_code
+            LEFT JOIN LATERAL (
+                SELECT p.price_manwon
+                FROM real_estate_transactions p
+                WHERE t.complex_name IS NOT NULL AND t.price_manwon IS NOT NULL
+                  AND p.gu_name = t.gu_name
+                  AND p.complex_name = t.complex_name
+                  AND p.trade_type = t.trade_type
+                  AND p.price_manwon IS NOT NULL
+                  AND (t.area_m2 IS NULL OR p.area_m2 BETWEEN t.area_m2 - 5 AND t.area_m2 + 5)
+                  AND (p.contract_date < t.contract_date
+                       OR (p.contract_date = t.contract_date AND p.id < t.id))
+                ORDER BY p.contract_date DESC, p.id DESC
+                LIMIT 1
+            ) prev ON true
             """;
 
     private final JdbcClient jdbcClient;
@@ -43,27 +62,62 @@ public class TransactionService {
             java.util.Set.of("SALE", "JEONSE", "MONTHLY", "PRESALE");
 
     public RecentTransactionsResponse recent(TransactionFilter f, int limit) {
+        return recent(f, null, limit);
+    }
+
+    public RecentTransactionsResponse recent(TransactionFilter f, UUID anonymousId, int limit) {
+        boolean multiRegion = f.bjdCodes() != null && !f.bjdCodes().isEmpty();
         String region = f.region();
         String dong = f.dong();
-        if (f.bjdCode() != null && !f.bjdCode().isBlank()) {
-            Region resolved = resolveBjd(f.bjdCode());
-            region = resolved.guName();
-            if (resolved.dongName() != null) {
-                dong = resolved.dongName();   // 동 레벨 코드면 동까지 좁힘
+        if (!multiRegion) {
+            if (f.bjdCode() != null && !f.bjdCode().isBlank()) {
+                Region resolved = resolveBjd(f.bjdCode());
+                region = resolved.guName();
+                if (resolved.dongName() != null) {
+                    dong = resolved.dongName();   // 동 레벨 코드면 동까지 좁힘
+                }
+            } else if (region != null && !region.isBlank()) {
+                requireRegion(region);
             }
-        } else if (region != null && !region.isBlank()) {
-            requireRegion(region);
         }
 
-        StringBuilder sql = new StringBuilder(SELECT_PREFIX).append(" WHERE 1 = 1");
+        StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
         Map<String, Object> params = new HashMap<>();
-        params.put("limit", limit);
 
-        if (region != null && !region.isBlank()) {
+        if (multiRegion) {
+            List<String> conditions = new ArrayList<>();
+            int i = 0;
+            for (String code : f.bjdCodes()) {
+                Region resolved = resolveBjd(code);
+                if (resolved.dongName() != null) {
+                    conditions.add("(t.gu_name = :mrGu" + i + " AND t.dong_name = :mrDong" + i + ")");
+                    params.put("mrDong" + i, resolved.dongName());
+                } else {
+                    conditions.add("t.gu_name = :mrGu" + i);
+                }
+                params.put("mrGu" + i, resolved.guName());
+                i++;
+            }
+            sql.append(" AND (").append(String.join(" OR ", conditions)).append(")");
+        } else if (region == null || region.isBlank()) {
+            RegionScope scope = f.scope();
+            if (scope != null && scope != RegionScope.ALL) {
+                if (scope == RegionScope.WATCH) {
+                    if (anonymousId == null) {
+                        throw new ApiException(ErrorCode.UNAUTHORIZED, "scope=WATCH에는 X-Anonymous-Id가 필요합니다.");
+                    }
+                    params.put("scopeAnonId", anonymousId);
+                } else {
+                    params.put("scopeSido", scope.sidoCode());
+                }
+                sql.append(scope.condition("t.gu_name"));
+            }
+        }
+        if (!multiRegion && region != null && !region.isBlank()) {
             sql.append(" AND t.gu_name = :region");
             params.put("region", region);
         }
-        if (dong != null && !dong.isBlank()) {
+        if (!multiRegion && dong != null && !dong.isBlank()) {
             sql.append(" AND t.dong_name = :dong");
             params.put("dong", dong);
         }
@@ -119,10 +173,31 @@ public class TransactionService {
             params.put("firstSeenFrom",
                     Times.today().minusDays(f.recentDays()).atStartOfDay(Times.KST).toOffsetDateTime());
         }
-        sql.append(" ORDER BY t.first_seen_at DESC LIMIT :limit");
+        if (f.rentMin() != null) {
+            sql.append(" AND t.monthly_rent_manwon >= :rentMin");
+            params.put("rentMin", f.rentMin());
+        }
+        if (f.rentMax() != null) {
+            sql.append(" AND t.monthly_rent_manwon <= :rentMax");
+            params.put("rentMax", f.rentMax());
+        }
+        String where = sql.toString();
+        long totalCount = jdbcClient.sql("SELECT count(*) FROM real_estate_transactions t" + where)
+                .params(params)
+                .query(Long.class)
+                .single();
 
-        List<Item> items = jdbcClient.sql(sql.toString()).params(params).query(this::mapItem).list();
-        return new RecentTransactionsResponse(items, NOTICE);
+        params.put("limit", limit);
+        // 환산 정렬(F8/F11) — 환산보증금 = 보증금 + 월세×100(관행 환산율) 내림차순
+        String orderBy = Boolean.TRUE.equals(f.sortConverted())
+                ? " ORDER BY COALESCE(t.price_manwon, 0) + COALESCE(t.monthly_rent_manwon, 0) * 100 DESC, t.first_seen_at DESC"
+                : " ORDER BY t.first_seen_at DESC";
+        List<Item> items = jdbcClient
+                .sql(SELECT_PREFIX + where + orderBy + " LIMIT :limit")
+                .params(params)
+                .query(this::mapItem)
+                .list();
+        return new RecentTransactionsResponse(items, totalCount, NOTICE);
     }
 
     /** 특정 단지(complex_norm)의 최근 거래. complex_norm 규칙은 V10 인덱스와 동일. */
@@ -159,6 +234,8 @@ public class TransactionService {
         boolean buildYearNull = rs.wasNull();
         long monthlyRent = rs.getLong("monthly_rent_manwon");
         boolean monthlyRentNull = rs.wasNull();
+        long prevPrice = rs.getLong("prev_price_manwon");
+        boolean prevPriceNull = rs.wasNull();
         return new Item(
                 rs.getLong("id"),
                 rs.getString("gu_name"),
@@ -179,7 +256,8 @@ public class TransactionService {
                 rs.getString("dealing_type"),
                 rs.getString("jibun"),
                 rs.getBigDecimal("land_area_m2"),
-                monthlyRentNull ? null : monthlyRent);
+                monthlyRentNull ? null : monthlyRent,
+                prevPriceNull ? null : prevPrice);
     }
 
     private Region resolveBjd(String bjdCode) {

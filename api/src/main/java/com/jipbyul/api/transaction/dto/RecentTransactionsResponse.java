@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-public record RecentTransactionsResponse(List<Item> items, String notice) {
+public record RecentTransactionsResponse(List<Item> items, long totalCount, String notice) {
 
     public record Item(
             long transactionId,
@@ -27,5 +27,6 @@ public record RecentTransactionsResponse(List<Item> items, String notice) {
             String dealingType,
             String jibun,
             BigDecimal landAreaM2,
-            Long monthlyRentManwon) {}
+            Long monthlyRentManwon,
+            Long prevPriceManwon) {}
 }

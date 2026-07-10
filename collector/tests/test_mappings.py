@@ -13,14 +13,23 @@ from jipbyul_collector.adapters.lh import _map_supply as lh_map_supply
 from jipbyul_collector.normalize.announcement import _make_hash, _parse_date
 
 
+# active_gu_names()와 동일 규칙: 긴 이름 우선 정렬(부분 문자열 오매칭 방지)
+_GU_NAMES = ("성남시 분당구", "마포구", "강동구", "은평구", "구리시")
+
+
 def test_gu_from_addr_extracts_seoul_district():
-    assert _gu_from_addr("서울특별시 마포구 합정동 123") == "마포구"
-    assert _gu_from_addr("서울특별시 강동구 천호동") == "강동구"
+    assert _gu_from_addr("서울특별시 마포구 합정동 123", _GU_NAMES) == "마포구"
+    assert _gu_from_addr("서울특별시 강동구 천호동", _GU_NAMES) == "강동구"
 
 
-def test_gu_from_addr_returns_none_for_non_seoul():
-    assert _gu_from_addr("경기도 구리시 갈매동") is None
-    assert _gu_from_addr("") is None
+def test_gu_from_addr_extracts_gyeonggi_sigungu():
+    assert _gu_from_addr("경기도 구리시 갈매동", _GU_NAMES) == "구리시"
+    assert _gu_from_addr("경기도 성남시 분당구 삼평동", _GU_NAMES) == "성남시 분당구"
+
+
+def test_gu_from_addr_returns_none_for_unknown_region():
+    assert _gu_from_addr("부산광역시 해운대구 우동", _GU_NAMES) is None
+    assert _gu_from_addr("", _GU_NAMES) is None
 
 
 def test_dong_from_addr_extracts_legal_dong():
@@ -95,7 +104,7 @@ def test_pblpvtrent_fields_maps_youth_safe_house():
         "TOT_SUPLY_HSHLDCO": "4",
         "PBLANC_URL": "https://www.applyhome.co.kr/x",
     }
-    out = _pblpvtrent_fields(item)
+    out = _pblpvtrent_fields(item, _GU_NAMES)
     assert out["supply_type"] == "YOUTH_SAFE_HOUSE"  # 공공지원민간임대 → 청년안심주택
     assert out["gu_name"] == "은평구"
     assert out["dong_name"] == "진관동"

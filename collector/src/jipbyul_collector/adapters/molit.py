@@ -5,22 +5,12 @@ from datetime import date
 from itertools import product
 
 from ..common.db import get_conn
+from ..common.regions import active_sigungu
 from ..common.settings import SERVICE_KEY
 from ..normalize.transaction import upsert_transaction
 from .base import BaseAdapter
 
 logger = logging.getLogger(__name__)
-
-# 서울 25개 구 시군구코드 (LAWD_CD 5자리)
-SEOUL_GU = {
-    "11110": "종로구", "11140": "중구",     "11170": "용산구",  "11200": "성동구",
-    "11215": "광진구", "11230": "동대문구", "11260": "중랑구",  "11290": "성북구",
-    "11305": "강북구", "11320": "도봉구",   "11350": "노원구",  "11380": "은평구",
-    "11410": "서대문구","11440": "마포구",  "11470": "양천구",  "11500": "강서구",
-    "11530": "구로구", "11545": "금천구",   "11560": "영등포구","11590": "동작구",
-    "11620": "관악구", "11650": "서초구",   "11680": "강남구",  "11710": "송파구",
-    "11740": "강동구",
-}
 
 # 주택유형 → (source_code_suffix, URL, trade_type, XML 단지명 태그)
 _APIS = {
@@ -74,15 +64,17 @@ class MolitAdapter(BaseAdapter):
     def run(self) -> int:
         months = _recent_months(3)
         total_new = 0
+        total_fetched = 0
         # 엔드포인트(=source_code)별 결과 집계 → 소스별 헬스 기록.
         results = {src: {"ok": False, "err": None} for src, *_ in self._ENDPOINTS}
 
         for (src, svc_name, operation, base_trade_type), (lawd_cd, gu_name) in product(
-            self._ENDPOINTS, SEOUL_GU.items(),
+            self._ENDPOINTS, active_sigungu().items(),
         ):
             for ym in months:
                 try:
                     new = self._collect_one(src, svc_name, operation, lawd_cd, gu_name, ym, base_trade_type)
+                    total_fetched += self._last_collect_total
                     total_new += new
                     results[src]["ok"] = True
                 except Exception as e:
@@ -93,6 +85,7 @@ class MolitAdapter(BaseAdapter):
             self._mark_source_health(r["ok"], r["err"], source_code=src)
 
         logger.info("[MOLIT] 완료 신규 %d건", total_new)
+        self.record_collect_stats(total_fetched, total_new)
         return total_new
 
     def backfill_rent(self, months_back: int) -> int:
@@ -105,7 +98,7 @@ class MolitAdapter(BaseAdapter):
         rent_endpoints = [e for e in self._ENDPOINTS if e[3] == "JEONSE"]
         total_new = 0
         for (src, svc_name, operation, trade_type), (lawd_cd, gu_name) in product(
-            rent_endpoints, SEOUL_GU.items(),
+            rent_endpoints, active_sigungu().items(),
         ):
             for ym in months:
                 try:
@@ -117,10 +110,38 @@ class MolitAdapter(BaseAdapter):
         logger.info("[MOLIT 백필] 전월세 %d개월 완료 — 신규 %d건", months_back, total_new)
         return total_new
 
+    def backfill_transactions(self, months_back: int, lawd_prefix: str | None = None) -> int:
+        """전 거래유형 과거 N개월 백필 (이벤트 미발행). lawd_prefix로 시/도 한정(예: '41'=경기).
+
+        V21 경기 편입 시 1회 실행용 — 기존 서울 데이터는 dedup_hash로 중복 무시되지만
+        쿼터 절약을 위해 lawd_prefix 사용을 권장한다.
+        """
+        self.emit_event = _noop_emit  # 인스턴스 속성이 메서드를 가려 발행 차단
+        months = list(reversed(_recent_months(months_back)))
+        regions = {
+            code: gu for code, gu in active_sigungu().items()
+            if not lawd_prefix or code.startswith(lawd_prefix)
+        }
+        total_new = 0
+        for (src, svc_name, operation, trade_type), (lawd_cd, gu_name) in product(
+            self._ENDPOINTS, regions.items(),
+        ):
+            for ym in months:
+                try:
+                    total_new += self._collect_one(
+                        src, svc_name, operation, lawd_cd, gu_name, ym, trade_type,
+                    )
+                except Exception as e:
+                    logger.warning("[백필 %s] %s/%s 실패: %s", src, lawd_cd, ym, e)
+        logger.info("[MOLIT 백필] 전체유형 %d개월 (지역 %s, %d곳) — 신규 %d건",
+                    months_back, lawd_prefix or "전체", len(regions), total_new)
+        return total_new
+
     def _collect_one(
         self, source_code: str, svc_name: str, operation: str,
         lawd_cd: str, gu_name: str, deal_ymd: str, trade_type: str,
     ) -> int:
+        self._last_collect_total = 0
         url = f"{_BASE}/{svc_name}/{operation}"
         items, raw_pages, page = [], [], 1
         while True:
@@ -147,6 +168,7 @@ class MolitAdapter(BaseAdapter):
 
         bjd_code = _bjd_code_for_gu(lawd_cd)
         new_count = 0
+        self._last_collect_total = len(items)
 
         with get_conn() as conn:
             for payload in raw_pages:

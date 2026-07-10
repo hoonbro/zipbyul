@@ -77,10 +77,15 @@ public class PreferencesService {
     }
 
     private PreferencesResponse load(UUID anonymousId) {
-        List<WatchRegionDto> regions = jdbcClient.sql(
-                        "SELECT gu_name, bjd_code FROM user_watch_regions WHERE anonymous_id = :id ORDER BY sort_order, id")
+        List<WatchRegionDto> regions = jdbcClient.sql("""
+                        SELECT w.gu_name, w.bjd_code, rc.sido_name
+                        FROM user_watch_regions w
+                        LEFT JOIN region_code rc ON rc.gu_name = w.gu_name AND rc.dong_name IS NULL
+                        WHERE w.anonymous_id = :id ORDER BY w.sort_order, w.id
+                        """)
                 .param("id", anonymousId)
-                .query((rs, n) -> new WatchRegionDto(rs.getString("gu_name"), rs.getString("bjd_code")))
+                .query((rs, n) -> new WatchRegionDto(
+                        rs.getString("gu_name"), rs.getString("bjd_code"), rs.getString("sido_name")))
                 .list();
 
         return jdbcClient.sql("""

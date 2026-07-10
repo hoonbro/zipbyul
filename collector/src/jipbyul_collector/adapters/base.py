@@ -16,6 +16,8 @@ class BaseAdapter(ABC):
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client
+        self._fetched_count: int | None = None
+        self._new_count: int | None = None
 
     # ── 서브클래스가 구현 ──────────────────────────────────
     @abstractmethod
@@ -23,9 +25,11 @@ class BaseAdapter(ABC):
         """수집·정규화·적재 실행. 반환값 = upsert 된 행 수."""
 
     # ── 잡 로그 ───────────────────────────────────────────
-    def run_logged(self) -> None:
+    def run_logged(self, trigger: str = "CRON") -> None:
         started = datetime.now(timezone.utc)
         count, reason = 0, None
+        self._fetched_count = None
+        self._new_count = None
         try:
             count = self.run()
             status = "SUCCESS"
@@ -34,24 +38,42 @@ class BaseAdapter(ABC):
             reason = str(exc)[:300]
             logger.exception("[%s] 수집 실패", self.source_code)
         finally:
-            self._write_job_log(started, status, count, reason)
+            fetched_count = self._fetched_count if self._fetched_count is not None else count
+            new_count = self._new_count if self._new_count is not None else count
+            duplicate_count = max(fetched_count - new_count, 0)
+            self._write_job_log(
+                started, status, fetched_count, new_count, duplicate_count, reason, trigger,
+            )
             if status == "SUCCESS":
                 self._mark_source_health(True)
             else:
                 self._mark_source_health(False, reason)
 
+    def record_collect_stats(self, fetched_count: int, new_count: int) -> None:
+        self._fetched_count = fetched_count
+        self._new_count = new_count
+
     def _write_job_log(
-        self, started: datetime, status: str, count: int, reason: str | None
+        self, started: datetime, status: str, fetched_count: int,
+        new_count: int, duplicate_count: int, reason: str | None,
+        trigger: str = "CRON",
     ) -> None:
         with get_conn() as conn:
             conn.execute(
                 """
                 INSERT INTO collect_job_log
-                    (source_code, status, fetched_count, failure_reason, started_at, finished_at)
-                VALUES (%s, %s, %s, %s, %s, now())
+                    (source_code, status, fetched_count, new_count, duplicate_count,
+                     failure_reason, started_at, finished_at, trigger)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s)
                 """,
-                (self.source_code, status, count, reason, started),
+                (
+                    self.source_code, status, fetched_count, new_count, duplicate_count,
+                    reason, started, trigger,
+                ),
             )
+
+    # display_available 전환 규칙(계약 명세): 연속 실패 3회 시 false, 성공 시 true.
+    DISPLAY_UNAVAILABLE_AFTER = 3
 
     def _mark_source_health(
         self, ok: bool, reason: str | None = None, source_code: str | None = None
@@ -61,12 +83,14 @@ class BaseAdapter(ABC):
             if ok:
                 conn.execute(
                     """
-                    INSERT INTO source_health_status (source_code, last_success_at, display_available)
-                    VALUES (%s, now(), true)
+                    INSERT INTO source_health_status
+                        (source_code, last_success_at, consecutive_failure_count, display_available)
+                    VALUES (%s, now(), 0, true)
                     ON CONFLICT (source_code) DO UPDATE
                         SET last_success_at = now(),
                             last_failure_at = NULL,
                             last_failure_reason = NULL,
+                            consecutive_failure_count = 0,
                             display_available = true
                     """,
                     (code,),
@@ -75,14 +99,16 @@ class BaseAdapter(ABC):
                 conn.execute(
                     """
                     INSERT INTO source_health_status
-                        (source_code, last_failure_at, last_failure_reason, display_available)
-                    VALUES (%s, now(), %s, false)
+                        (source_code, last_failure_at, last_failure_reason,
+                         consecutive_failure_count, display_available)
+                    VALUES (%s, now(), %s, 1, true)
                     ON CONFLICT (source_code) DO UPDATE
                         SET last_failure_at = now(),
                             last_failure_reason = EXCLUDED.last_failure_reason,
-                            display_available = false
+                            consecutive_failure_count = source_health_status.consecutive_failure_count + 1,
+                            display_available = source_health_status.consecutive_failure_count + 1 < %s
                     """,
-                    (code, reason),
+                    (code, reason, self.DISPLAY_UNAVAILABLE_AFTER),
                 )
 
     # ── 공통 유틸 ─────────────────────────────────────────

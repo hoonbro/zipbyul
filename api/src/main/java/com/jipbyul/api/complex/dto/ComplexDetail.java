@@ -7,7 +7,9 @@ public record ComplexDetail(
         String complexNorm,
         String displayName,
         String guName,
+        String dongName,
         Integer buildYear,
+        long recentTransactionCount,
         List<TrendPoint> saleTrend,
         List<BandSummary> bandSummary,
         List<RecentTransactionsResponse.Item> recentTransactions) {

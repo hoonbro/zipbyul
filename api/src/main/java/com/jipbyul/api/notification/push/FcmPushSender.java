@@ -10,6 +10,7 @@ import jakarta.annotation.PostConstruct;
 import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -71,7 +72,7 @@ public class FcmPushSender implements PushSender {
     }
 
     @Override
-    public PushResult send(PushTarget target, String title, String body) {
+    public PushResult send(PushTarget target, String title, String body, Map<String, String> data) {
         if (messaging == null) {
             return PushResult.fail("FCM_DISABLED");
         }
@@ -79,6 +80,7 @@ public class FcmPushSender implements PushSender {
             Message message = Message.builder()
                     .setToken(target.token())
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
+                    .putAllData(data)
                     .build();
             messaging.send(message);
             return PushResult.ok();

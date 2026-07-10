@@ -54,25 +54,25 @@ export default function PushSetup() {
   }
 
   return (
-    <section className="rounded-[15px] border border-white/[0.06] bg-surface p-4">
-      <h2 className="mb-1.5 text-sm font-bold text-ink-2">푸시 알림</h2>
+    <section className="rounded-card border border-line-card bg-surface p-4">
+      <h2 className="mb-1.5 text-sm font-bold text-ink-2">기기 푸시</h2>
 
       {!isPushConfigured() ? (
-        <p className="text-xs text-muted-2">푸시 설정 준비 중입니다.</p>
+        <p className="text-xs text-faint">이 기기의 WebPush 연결을 준비 중입니다.</p>
       ) : iosNeedsInstall ? (
         <p className="text-xs text-muted">
           iPhone은 공유 → <b className="text-ink-2">홈 화면에 추가</b> 후 앱을 열면 알림을 받을 수 있어요.
         </p>
       ) : permission === 'denied' ? (
-        <p className="text-xs text-coral">{REASON_TEXT.denied}</p>
+        <p className="text-xs text-down">{REASON_TEXT.denied}</p>
       ) : registered ? (
         <div className="flex items-center justify-between">
-          <span className="text-xs text-mint">알림이 켜져 있습니다.</span>
+          <span className="text-xs font-bold text-lime">알림이 켜져 있어요</span>
           <button
             type="button"
             onClick={disable}
             disabled={busy}
-            className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-muted disabled:opacity-50"
+            className="rounded-btn border border-line-input px-3 py-1.5 text-sm text-muted transition hover:bg-surface-2 disabled:opacity-35"
           >
             {busy ? '처리 중…' : '끄기'}
           </button>
@@ -82,13 +82,13 @@ export default function PushSetup() {
           type="button"
           onClick={enable}
           disabled={busy}
-          className="rounded-lg bg-mint px-4 py-2 text-sm font-bold text-mint-ink disabled:opacity-50"
+          className="rounded-btn bg-lime px-4 py-2 text-sm font-extrabold text-on-lime transition active:scale-[.97] disabled:opacity-35"
         >
           {busy ? '설정 중…' : '알림 켜기'}
         </button>
       )}
 
-      {msg && <p className="mt-2 text-xs text-muted-2">{msg}</p>}
+      {msg && <p className="mt-2 text-xs text-faint">{msg}</p>}
     </section>
   )
 }

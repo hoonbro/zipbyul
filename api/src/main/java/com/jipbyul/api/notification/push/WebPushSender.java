@@ -3,6 +3,7 @@ package com.jipbyul.api.notification.push;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.security.Security;
+import java.util.HashMap;
 import java.util.Map;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
@@ -69,12 +70,15 @@ public class WebPushSender implements PushSender {
     }
 
     @Override
-    public PushResult send(PushTarget target, String title, String body) {
+    public PushResult send(PushTarget target, String title, String body, Map<String, String> data) {
         if (pushService == null) {
             return PushResult.fail("WEBPUSH_DISABLED");
         }
         try {
-            String payload = objectMapper.writeValueAsString(Map.of("title", title, "body", body));
+            Map<String, String> payloadMap = new HashMap<>(data);
+            payloadMap.put("title", title);
+            payloadMap.put("body", body);
+            String payload = objectMapper.writeValueAsString(payloadMap);
             Subscription subscription = new Subscription(
                     target.endpoint(), new Subscription.Keys(target.p256dh(), target.auth()));
             HttpResponse response = pushService.send(new Notification(subscription, payload));

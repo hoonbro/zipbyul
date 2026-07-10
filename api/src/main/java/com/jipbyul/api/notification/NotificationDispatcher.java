@@ -1,6 +1,8 @@
 package com.jipbyul.api.notification;
 
 import com.jipbyul.api.common.Times;
+import com.jipbyul.api.margin.SafetyMarginService;
+import com.jipbyul.api.margin.dto.AnnouncementMargin;
 import com.jipbyul.api.notification.push.PushResult;
 import com.jipbyul.api.notification.push.PushSender;
 import com.jipbyul.api.notification.push.PushTarget;
@@ -33,17 +35,20 @@ public class NotificationDispatcher {
     private final JdbcClient jdbcClient;
     private final OutboxClaimer claimer;
     private final Map<String, PushSender> pushSenders;
+    private final SafetyMarginService marginService;
     private final int maxRetry;
 
     public NotificationDispatcher(
             JdbcClient jdbcClient,
             OutboxClaimer claimer,
             List<PushSender> pushSenders,
+            SafetyMarginService marginService,
             @Value("${notification.consumer.max-retry:5}") int maxRetry) {
         this.jdbcClient = jdbcClient;
         this.claimer = claimer;
         this.pushSenders = pushSenders.stream()
                 .collect(Collectors.toMap(PushSender::channel, s -> s));
+        this.marginService = marginService;
         this.maxRetry = maxRetry;
     }
 
@@ -67,13 +72,17 @@ public class NotificationDispatcher {
         LocalDate today = Times.today();
         OffsetDateTime now = OffsetDateTime.now(Times.KST);
 
-        for (Candidate user : candidates(event.guName(), eventInterestCode(event, ctx))) {
+        for (Candidate user : candidates(event.guName(), eventInterestCode(event, ctx), ctx.complexNorm())) {
             boolean regionMatch = event.guName() != null && user.watchGus().contains(event.guName());
+            boolean complexMatch = "TRANSACTION_NEW".equals(event.eventType())
+                    && event.guName() != null
+                    && ctx.complexNorm() != null
+                    && user.txAlertComplexKeys().contains(complexKey(event.guName(), ctx.complexNorm()));
             boolean typeMatch = typeMatch(event, ctx, user);
-            if (!regionMatch && !typeMatch) {
+            if (!regionMatch && !complexMatch && !typeMatch) {
                 continue;
             }
-            int delta = (regionMatch ? 2 : 0) + (typeMatch ? 2 : 0);
+            int delta = (regionMatch ? 2 : 0) + (complexMatch ? 4 : 0) + (typeMatch ? 2 : 0);
             int finalScore = clamp(event.baseScore() + delta, 0, 10);
             Outcome outcome = decide(event.eventType(), user.alertLevel(), user.txAlertOptin(),
                     regionMatch, finalScore);
@@ -178,7 +187,7 @@ public class NotificationDispatcher {
             return; // IN_APP 알림함 기록만 (status SENT)
         }
 
-        PushAttempt attempt = send(tokens, ctx.title(), ctx.body());
+        PushAttempt attempt = send(tokens, ctx.title(), ctx.body(), deeplink(event));
         if (!attempt.anySuccess()) {
             jdbcClient.sql("UPDATE notification_logs SET status='FAILED' WHERE id=:id")
                     .param("id", logId).update();
@@ -229,10 +238,9 @@ public class NotificationDispatcher {
 
             EventContext firstContext = enrich(first.event());
             String title = digest ? "집별 하루 요약" : firstContext.title();
-            String body = digest
-                    ? deliveries.size() + "개의 새 소식이 있습니다. " + firstContext.body()
-                    : firstContext.body();
-            PushAttempt attempt = send(tokens, title, body);
+            String body = digest ? digestBody(deliveries) : firstContext.body();
+            Map<String, String> data = digest ? Map.of("link", "/notifications") : deeplink(first.event());
+            PushAttempt attempt = send(tokens, title, body, data);
             markDelivery(deliveries, attempt.anySuccess() ? "SENT" : "FAILED", false);
             if (!attempt.anySuccess()) {
                 log.warn("예약 푸시 실패 user={} count={} reason={}",
@@ -244,14 +252,49 @@ public class NotificationDispatcher {
         }
     }
 
-    private PushAttempt send(List<Device> devices, String title, String body) {
+    /** K1 하루 요약 — 「새 공고 2 · 마감 임박 1 · 새 실거래 19」 카테고리 집계. */
+    private String digestBody(List<PendingDelivery> deliveries) {
+        long newAnn = deliveries.stream().filter(d -> "ANNOUNCEMENT_NEW".equals(d.event().eventType())).count();
+        long deadline = deliveries.stream().filter(d -> "APPLICATION_DEADLINE".equals(d.event().eventType())).count();
+        long newTx = deliveries.stream().filter(d -> "TRANSACTION_NEW".equals(d.event().eventType())).count();
+        long etc = deliveries.size() - newAnn - deadline - newTx;
+        List<String> parts = new java.util.ArrayList<>();
+        if (newAnn > 0) {
+            parts.add("새 공고 " + newAnn);
+        }
+        if (deadline > 0) {
+            parts.add("마감 임박 " + deadline);
+        }
+        if (newTx > 0) {
+            parts.add("새 실거래 " + newTx);
+        }
+        if (etc > 0) {
+            parts.add("기타 " + etc);
+        }
+        return parts.isEmpty()
+                ? deliveries.size() + "개의 새 소식이 있습니다."
+                : String.join(" · ", parts) + " — 관심 조건 기준";
+    }
+
+    /** 알림 탭 시 이동할 클라이언트 딥링크(기획안 6장 — DEADLINE/ANNOUNCEMENT→공고, TRANSACTION→실거래, POLICY→캘린더). */
+    private Map<String, String> deeplink(OutboxEvent event) {
+        String link = switch (event.refType()) {
+            case "ANNOUNCEMENT" -> "/announcements/" + event.refId();
+            case "POLICY" -> "/calendar";
+            case "TRANSACTION" -> "/transactions";
+            default -> "/notifications";
+        };
+        return Map.of("link", link, "refType", event.refType(), "refId", String.valueOf(event.refId()));
+    }
+
+    private PushAttempt send(List<Device> devices, String title, String body, Map<String, String> data) {
         boolean anySuccess = false;
         String lastReason = null;
         for (Device device : devices) {
             PushSender sender = pushSenders.get(device.kind());
             PushResult result = sender == null
                     ? PushResult.fail("NO_SENDER_" + device.kind())
-                    : sender.send(device.target(), title, body);
+                    : sender.send(device.target(), title, body, data);
             if (result.success()) {
                 anySuccess = true;
                 jdbcClient.sql("UPDATE user_devices SET last_success_at=now(), failure_count=0 WHERE id=:id")
@@ -312,7 +355,7 @@ public class NotificationDispatcher {
         };
     }
 
-    private List<Candidate> candidates(String guName, String interestCode) {
+    private List<Candidate> candidates(String guName, String interestCode, String complexNorm) {
         return jdbcClient.sql("""
                 SELECT up.anonymous_id, up.alert_level, up.interest_types, up.tx_alert_optin,
                        up.daily_digest_enabled, up.daily_digest_time, up.dnd_start, up.dnd_end
@@ -323,16 +366,23 @@ public class NotificationDispatcher {
                                    WHERE w.anonymous_id = up.anonymous_id AND w.gu_name = :gu::varchar))
                    OR (:interest::varchar IS NOT NULL
                        AND :interest::varchar = ANY(up.interest_types))
+                   OR (:complexNorm::varchar IS NOT NULL AND :gu::varchar IS NOT NULL
+                       AND EXISTS (SELECT 1 FROM user_watch_complexes c
+                                   WHERE c.anonymous_id = up.anonymous_id
+                                     AND c.gu_name = :gu::varchar
+                                     AND c.complex_norm = :complexNorm::varchar
+                                     AND c.tx_alert_enabled = true))
                 """)
                 .param("gu", guName)
                 .param("interest", interestCode)
+                .param("complexNorm", complexNorm)
                 .query((rs, n) -> {
                     UUID id = rs.getObject("anonymous_id", UUID.class);
                     Array arr = rs.getArray("interest_types");
                     Set<String> interests = arr == null ? Set.of()
                             : Arrays.stream((String[]) arr.getArray()).collect(Collectors.toSet());
                     return new Candidate(id, rs.getString("alert_level"), interests,
-                            rs.getBoolean("tx_alert_optin"), watchGus(id),
+                            rs.getBoolean("tx_alert_optin"), watchGus(id), txAlertComplexKeys(id),
                             rs.getBoolean("daily_digest_enabled"),
                             rs.getObject("daily_digest_time", LocalTime.class),
                             rs.getObject("dnd_start", LocalTime.class),
@@ -344,6 +394,19 @@ public class NotificationDispatcher {
     private Set<String> watchGus(UUID anonymousId) {
         return jdbcClient.sql("SELECT DISTINCT gu_name FROM user_watch_regions WHERE anonymous_id=:id")
                 .param("id", anonymousId).query(String.class).set();
+    }
+
+    private Set<String> txAlertComplexKeys(UUID anonymousId) {
+        return jdbcClient.sql("""
+                SELECT gu_name || '|' || complex_norm
+                FROM user_watch_complexes
+                WHERE anonymous_id=:id AND tx_alert_enabled=true
+                """)
+                .param("id", anonymousId).query(String.class).set();
+    }
+
+    private static String complexKey(String guName, String complexNorm) {
+        return guName + "|" + complexNorm;
     }
 
     private List<Device> devices(UUID anonymousId) {
@@ -358,35 +421,150 @@ public class NotificationDispatcher {
                 .list();
     }
 
+    private static final Map<String, String> MARGIN_LABELS =
+            Map.of("HIGH", "높음", "MID", "보통", "LOW", "낮음");
+
+    /** K1 잠금화면 푸시 — D-day·지역·안전마진(공고), 면적·가격·직전대비(실거래), 금리값·결정(정책). */
     private EventContext enrich(OutboxEvent event) {
+        LocalDate today = Times.today();
         if ("ANNOUNCEMENT".equals(event.refType())) {
-            Ann ann = jdbcClient.sql("SELECT title, supply_type FROM housing_announcements WHERE id=:id")
+            Ann ann = jdbcClient.sql(
+                    "SELECT title, supply_type, gu_name, apply_end FROM housing_announcements WHERE id=:id")
                     .param("id", event.refId())
-                    .query((rs, n) -> new Ann(rs.getString("title"), rs.getString("supply_type")))
-                    .optional().orElse(new Ann("공고", null));
+                    .query((rs, n) -> new Ann(rs.getString("title"), rs.getString("supply_type"),
+                            rs.getString("gu_name"), rs.getObject("apply_end", LocalDate.class)))
+                    .optional().orElse(new Ann("공고", null, null, null));
+            Long dDay = ann.applyEnd() != null
+                    ? java.time.temporal.ChronoUnit.DAYS.between(today, ann.applyEnd()) : null;
             String title = switch (event.eventType()) {
                 case "ANNOUNCEMENT_NEW" -> "새 청약·공공임대 공고";
                 case "APPLICATION_START" -> "접수 시작";
-                case "APPLICATION_DEADLINE" -> "접수 마감 임박";
+                case "APPLICATION_DEADLINE" -> dDay != null && dDay >= 0
+                        ? "접수 마감 " + (dDay == 0 ? "오늘" : "D-" + dDay)
+                        : "접수 마감 임박";
                 case "WINNER_ANNOUNCEMENT" -> "당첨자 발표";
                 case "CONTRACT" -> "계약";
                 default -> "공고 소식";
             };
-            return new EventContext(title, ann.title(), ann.supplyType());
+            String marginLabel = null;
+            try {
+                AnnouncementMargin m = marginService.compute(List.of(event.refId())).get(event.refId());
+                marginLabel = m != null ? MARGIN_LABELS.get(m.representativeGrade()) : null;
+            } catch (RuntimeException e) {
+                log.warn("푸시 마진 조회 실패 announcement={}", event.refId(), e);
+            }
+            String suffix = java.util.stream.Stream.of(
+                    ann.guName(),
+                    marginLabel != null ? "안전마진 " + marginLabel : null)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(Collectors.joining(" · "));
+            String body = suffix.isEmpty() ? ann.title() : ann.title() + " — " + suffix;
+            return new EventContext(title, body, ann.supplyType(), null);
         }
         if ("TRANSACTION_NEW".equals(event.eventType())) {
-            String body = jdbcClient.sql("""
-                    SELECT coalesce(gu_name,'') || ' ' || coalesce(dong_name,'') || ' '
-                           || coalesce(complex_name,'') FROM real_estate_transactions WHERE id=:id
+            Tx tx = jdbcClient.sql("""
+                    SELECT t.gu_name, t.dong_name, t.complex_name, t.trade_type, t.area_m2,
+                           t.price_manwon, t.monthly_rent_manwon,
+                           regexp_replace(t.complex_name, '[[:space:]()0-9차]', '', 'g') AS complex_norm,
+                           prev.price_manwon AS prev_price
+                    FROM real_estate_transactions t
+                    LEFT JOIN LATERAL (
+                        SELECT p.price_manwon
+                        FROM real_estate_transactions p
+                        WHERE t.complex_name IS NOT NULL AND t.price_manwon IS NOT NULL
+                          AND p.gu_name = t.gu_name AND p.complex_name = t.complex_name
+                          AND p.trade_type = t.trade_type AND p.price_manwon IS NOT NULL
+                          AND (t.area_m2 IS NULL OR p.area_m2 BETWEEN t.area_m2 - 5 AND t.area_m2 + 5)
+                          AND (p.contract_date < t.contract_date
+                               OR (p.contract_date = t.contract_date AND p.id < t.id))
+                        ORDER BY p.contract_date DESC, p.id DESC LIMIT 1
+                    ) prev ON true
+                    WHERE t.id = :id
                     """)
-                    .param("id", event.refId()).query(String.class).optional().orElse("실거래 신규 등록");
-            return new EventContext("실거래 신규 등록", body.trim(), null);
+                    .param("id", event.refId())
+                    .query((rs, n) -> new Tx(
+                            rs.getString("gu_name"), rs.getString("dong_name"),
+                            rs.getString("complex_name"), rs.getString("trade_type"),
+                            rs.getBigDecimal("area_m2"), (Long) rs.getObject("price_manwon"),
+                            (Long) rs.getObject("monthly_rent_manwon"),
+                            rs.getString("complex_norm"), (Long) rs.getObject("prev_price")))
+                    .optional().orElse(null);
+            if (tx == null) {
+                return new EventContext("실거래 신규 등록", "새 실거래가 등록됐습니다.", null, null);
+            }
+            String tradeLabel = switch (tx.tradeType() == null ? "" : tx.tradeType()) {
+                case "SALE" -> "매매";
+                case "JEONSE" -> "전세";
+                case "MONTHLY" -> "월세";
+                case "PRESALE" -> "분양권";
+                default -> "";
+            };
+            StringBuilder body = new StringBuilder();
+            if (tx.areaM2() != null) {
+                body.append(Math.round(tx.areaM2().doubleValue())).append("㎡ ");
+            }
+            body.append(tradeLabel);
+            if (tx.priceManwon() != null) {
+                body.append(' ').append(priceText(tx.priceManwon()));
+                if (tx.monthlyRent() != null) {
+                    body.append('/').append(String.format("%,d만", tx.monthlyRent()));
+                }
+            }
+            body.append(" 등록");
+            if (tx.priceManwon() != null && tx.prevPrice() != null) {
+                long diff = tx.priceManwon() - tx.prevPrice();
+                body.append(" — 직전 대비 ").append(diff == 0 ? "보합"
+                        : (diff > 0 ? "+" : "-") + priceText(Math.abs(diff)));
+            }
+            String title = tx.complexName() != null
+                    ? String.join(" ",
+                            java.util.stream.Stream.of(tx.guName(), tx.dongName(), tx.complexName())
+                                    .filter(java.util.Objects::nonNull).toList())
+                    : "실거래 신규 등록";
+            return new EventContext(title, body.toString().trim(), null, tx.complexNorm());
         }
-        return switch (event.eventType()) {
-            case "RATE_DECISION" -> new EventContext("기준금리 결정", "기준금리 변경 소식이 있습니다.", null);
-            case "MARKET_INDEX_UPDATED" -> new EventContext("집값 전망 심리 갱신", "이번 달 전망 심리가 갱신됐습니다.", null);
-            default -> new EventContext(event.eventType(), "", null);
-        };
+        if ("RATE_DECISION".equals(event.eventType())) {
+            List<Double> rates = jdbcClient.sql("""
+                    SELECT value FROM market_index_snapshots
+                    WHERE index_code = 'BASE_RATE' ORDER BY base_month DESC LIMIT 2
+                    """)
+                    .query(Double.class).list();
+            if (rates.isEmpty()) {
+                return new EventContext("기준금리 결정", "기준금리 변경 소식이 있습니다.", null, null);
+            }
+            String decision = rates.size() < 2 ? ""
+                    : rates.get(0) > rates.get(1) ? " 인상"
+                    : rates.get(0) < rates.get(1) ? " 인하" : " 동결";
+            LocalDate next = jdbcClient.sql("""
+                    SELECT min(event_date) FROM calendar_items
+                    WHERE event_type = 'RATE_DECISION' AND event_date > :today
+                    """)
+                    .param("today", today)
+                    .query(LocalDate.class).optional().orElse(null);
+            String body = "기준금리 " + stripTrailingZero(rates.get(0)) + "%" + decision
+                    + (next != null
+                            ? " — 다음 결정 " + next.getMonthValue() + "/" + next.getDayOfMonth() + " 캘린더에서 확인"
+                            : "");
+            return new EventContext("기준금리 결정", body, null, null);
+        }
+        if ("MARKET_INDEX_UPDATED".equals(event.eventType())) {
+            return new EventContext("집값 전망 심리 갱신", "이번 달 전망 심리가 갱신됐습니다.", null, null);
+        }
+        return new EventContext(event.eventType(), "", null, null);
+    }
+
+    /** 만원 → 「18.2억」/「6,800만」 */
+    private static String priceText(long manwon) {
+        if (manwon >= 10000) {
+            double eok = manwon / 10000.0;
+            return (eok == Math.floor(eok) ? String.valueOf((long) eok)
+                    : String.format("%.1f", eok)) + "억";
+        }
+        return String.format("%,d만", manwon);
+    }
+
+    private static String stripTrailingZero(double v) {
+        return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 
     private void markDone(long id) {
@@ -441,7 +619,7 @@ public class NotificationDispatcher {
     }
 
     private record Candidate(UUID anonymousId, String alertLevel, Set<String> interestTypes,
-                             boolean txAlertOptin, Set<String> watchGus,
+                             boolean txAlertOptin, Set<String> watchGus, Set<String> txAlertComplexKeys,
                              boolean dailyDigestEnabled, LocalTime dailyDigestTime,
                              LocalTime dndStart, LocalTime dndEnd) {}
 
@@ -458,7 +636,11 @@ public class NotificationDispatcher {
 
     private record PushAttempt(boolean anySuccess, String lastReason) {}
 
-    private record EventContext(String title, String body, String supplyType) {}
+    private record Tx(String guName, String dongName, String complexName, String tradeType,
+                      java.math.BigDecimal areaM2, Long priceManwon, Long monthlyRent,
+                      String complexNorm, Long prevPrice) {}
 
-    private record Ann(String title, String supplyType) {}
+    private record EventContext(String title, String body, String supplyType, String complexNorm) {}
+
+    private record Ann(String title, String supplyType, String guName, LocalDate applyEnd) {}
 }

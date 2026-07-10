@@ -39,6 +39,13 @@ public class WatchService {
     }
 
     private RegionSummaryItem regionSummary(String guName, LocalDate today) {
+        String sidoName = jdbcClient.sql(
+                "SELECT sido_name FROM region_code WHERE gu_name = :gu AND dong_name IS NULL")
+                .param("gu", guName)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+
         long announcementCount = jdbcClient.sql(
                 "SELECT count(*) FROM housing_announcements WHERE gu_name = :gu AND apply_end >= :today")
                 .param("gu", guName).param("today", today)
@@ -60,7 +67,7 @@ public class WatchService {
                 .param("since", today.minusDays(RECENT_TX_DAYS).atStartOfDay(Times.KST).toOffsetDateTime())
                 .query(Long.class).single();
 
-        return new RegionSummaryItem(guName, announcementCount, deadlineCount, recentTxCount);
+        return new RegionSummaryItem(guName, sidoName, announcementCount, deadlineCount, recentTxCount);
     }
 
     public List<ComplexSummaryItem> complexSummary(UUID anonymousId) {
@@ -68,11 +75,14 @@ public class WatchService {
         var since = today.minusDays(COMPLEX_RECENT_TX_DAYS)
                 .atStartOfDay(Times.KST).toOffsetDateTime();
         return jdbcClient.sql(
-                "SELECT gu_name, complex_norm, display_name FROM user_watch_complexes "
+                "SELECT gu_name, complex_norm, display_name, tx_alert_enabled FROM user_watch_complexes "
                         + "WHERE anonymous_id = :id ORDER BY created_at")
                 .param("id", anonymousId)
                 .query((rs, n) -> new Watched(
-                        rs.getString("gu_name"), rs.getString("complex_norm"), rs.getString("display_name")))
+                        rs.getString("gu_name"),
+                        rs.getString("complex_norm"),
+                        rs.getString("display_name"),
+                        rs.getBoolean("tx_alert_enabled")))
                 .list()
                 .stream()
                 .map(w -> complexSummaryOf(w, today, since))
@@ -107,7 +117,8 @@ public class WatchService {
 
         return new ComplexSummaryItem(
                 w.complexNorm(), w.displayName(), w.guName(),
-                recentTxCount, latest.priceManwon(), latest.contractDate(), openAnnouncementCount);
+                recentTxCount, latest.priceManwon(), latest.contractDate(),
+                openAnnouncementCount, w.txAlertEnabled());
     }
 
     public void addComplex(UUID anonymousId, String guName, String complexNorm, String displayName) {
@@ -128,7 +139,18 @@ public class WatchService {
                 .update();
     }
 
-    private record Watched(String guName, String complexNorm, String displayName) {}
+    public void updateComplexAlert(UUID anonymousId, String guName, String complexNorm, boolean enabled) {
+        jdbcClient.sql("""
+                UPDATE user_watch_complexes
+                SET tx_alert_enabled = :enabled
+                WHERE anonymous_id = :id AND gu_name = :gu AND complex_norm = :norm
+                """)
+                .param("enabled", enabled)
+                .param("id", anonymousId).param("gu", guName).param("norm", complexNorm)
+                .update();
+    }
+
+    private record Watched(String guName, String complexNorm, String displayName, boolean txAlertEnabled) {}
 
     private record LatestSale(Long priceManwon, LocalDate contractDate) {}
 }

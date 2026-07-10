@@ -6,6 +6,7 @@ import com.jipbyul.api.complex.dto.ComplexDetail;
 import com.jipbyul.api.complex.dto.ComplexDetail.BandSummary;
 import com.jipbyul.api.complex.dto.ComplexDetail.TrendPoint;
 import com.jipbyul.api.complex.dto.ComplexSearchItem;
+import com.jipbyul.api.complex.dto.ComplexSearchResponse;
 import com.jipbyul.api.common.Times;
 import com.jipbyul.api.transaction.TransactionService;
 import java.time.LocalDate;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 public class ComplexService {
 
     private static final int LIMIT = 30;
+    private static final int SUGGEST_LIMIT = 5;
     private static final int TREND_MONTHS = 12;   // 매매 추이 창
     private static final int SUMMARY_MONTHS = 6;  // 평형대 요약(전세가율·갭) 창
     private static final int RECENT_TX_LIMIT = 20;
@@ -40,45 +42,143 @@ public class ComplexService {
         this.transactionService = transactionService;
     }
 
-    public List<ComplexSearchItem> search(String guName, String query) {
-        String like = "%" + (query == null ? "" : query.trim()) + "%";
-        return jdbcClient.sql("""
+    public ComplexSearchResponse search(String guName, String query) {
+        boolean hasGu = guName != null && !guName.isBlank();
+        String term = query == null ? "" : query.trim();
+        String guFilter = hasGu ? " AND gu_name = :gu" : "";
+
+        var spec = jdbcClient.sql("""
                 SELECT %s AS complex_norm,
                        max(complex_name) AS display_name,
                        gu_name,
+                       max(dong_name) AS dong_name,
+                       max(build_year) AS build_year,
                        count(*) AS tx_count,
-                       max(contract_date) AS last_contract_date
+                       max(contract_date) AS last_contract_date,
+                       (array_agg(price_manwon ORDER BY contract_date DESC)
+                            FILTER (WHERE trade_type = 'SALE' AND price_manwon IS NOT NULL))[1] AS latest_sale_price
                 FROM real_estate_transactions
-                WHERE gu_name = :gu
-                  AND complex_name IS NOT NULL
+                WHERE complex_name IS NOT NULL
                   AND %s <> ''
                   AND complex_name ILIKE :like
+                """.formatted(NORM, NORM) + guFilter + """
+
                 GROUP BY 1, gu_name
                 ORDER BY tx_count DESC
                 LIMIT %d
-                """.formatted(NORM, NORM, LIMIT))
-                .param("gu", guName)
-                .param("like", like)
-                .query((rs, n) -> new ComplexSearchItem(
+                """.formatted(LIMIT))
+                .param("like", "%" + term + "%");
+        if (hasGu) {
+            spec = spec.param("gu", guName);
+        }
+        List<ComplexSearchItem> items = withActiveAnnouncements(spec.query(this::mapSearchItem).list());
+
+        List<ComplexSearchItem> suggestions = List.of();
+        if (items.isEmpty() && !term.isEmpty()) {
+            suggestions = suggest(guName, term, guFilter);
+        }
+        return new ComplexSearchResponse(items, suggestions);
+    }
+
+    /** E2 "혹시 이 단지인가요?" — pg_trgm 유사도 기반 제안 (V22). */
+    private List<ComplexSearchItem> suggest(String guName, String term, String guFilter) {
+        var spec = jdbcClient.sql("""
+                SELECT %s AS complex_norm,
+                       max(complex_name) AS display_name,
+                       gu_name,
+                       max(dong_name) AS dong_name,
+                       max(build_year) AS build_year,
+                       count(*) AS tx_count,
+                       max(contract_date) AS last_contract_date,
+                       (array_agg(price_manwon ORDER BY contract_date DESC)
+                            FILTER (WHERE trade_type = 'SALE' AND price_manwon IS NOT NULL))[1] AS latest_sale_price
+                FROM real_estate_transactions
+                WHERE complex_name IS NOT NULL
+                  AND %s <> ''
+                """.formatted(NORM, NORM) + guFilter + """
+
+                GROUP BY 1, gu_name
+                HAVING similarity(max(complex_name), :term) >= 0.2
+                ORDER BY similarity(max(complex_name), :term) DESC, count(*) DESC
+                LIMIT %d
+                """.formatted(SUGGEST_LIMIT))
+                .param("term", term);
+        if (guName != null && !guName.isBlank()) {
+            spec = spec.param("gu", guName);
+        }
+        return withActiveAnnouncements(spec.query(this::mapSearchItem).list());
+    }
+
+    private ComplexSearchItem mapSearchItem(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new ComplexSearchItem(
+                rs.getString("complex_norm"),
+                rs.getString("display_name"),
+                rs.getString("gu_name"),
+                rs.getString("dong_name"),
+                (Integer) rs.getObject("build_year"),
+                rs.getLong("tx_count"),
+                rs.getObject("last_contract_date", LocalDate.class),
+                (Long) rs.getObject("latest_sale_price"),
+                null);
+    }
+
+    /** 진행중 공고(complex_norm 매칭 — V10 안전마진 매칭과 동일 키)를 검색 결과에 병기. */
+    private List<ComplexSearchItem> withActiveAnnouncements(List<ComplexSearchItem> items) {
+        if (items.isEmpty()) {
+            return items;
+        }
+        String norms = "{" + items.stream().map(ComplexSearchItem::complexNorm)
+                .collect(java.util.stream.Collectors.joining(",")) + "}";
+        record Match(String complexNorm, String guName, ComplexSearchItem.ActiveAnnouncement ann) {}
+        List<Match> matches = jdbcClient.sql("""
+                SELECT DISTINCT ON (complex_norm, gu_name)
+                       complex_norm, gu_name, id, title, supply_type, apply_start, apply_end
+                FROM housing_announcements
+                WHERE complex_norm = ANY(:norms::varchar[]) AND apply_end >= :today
+                ORDER BY complex_norm, gu_name, apply_end
+                """)
+                .param("norms", norms)
+                .param("today", Times.today())
+                .query((rs, n) -> new Match(
                         rs.getString("complex_norm"),
-                        rs.getString("display_name"),
                         rs.getString("gu_name"),
-                        rs.getLong("tx_count"),
-                        rs.getObject("last_contract_date", LocalDate.class)))
+                        new ComplexSearchItem.ActiveAnnouncement(
+                                rs.getLong("id"),
+                                rs.getString("title"),
+                                rs.getString("supply_type"),
+                                rs.getObject("apply_start", LocalDate.class),
+                                rs.getObject("apply_end", LocalDate.class))))
                 .list();
+        if (matches.isEmpty()) {
+            return items;
+        }
+        return items.stream().map(item -> {
+            ComplexSearchItem.ActiveAnnouncement ann = matches.stream()
+                    .filter(m -> m.complexNorm().equals(item.complexNorm())
+                            && (m.guName() == null || m.guName().equals(item.guName())))
+                    .map(Match::ann)
+                    .findFirst()
+                    .orElse(null);
+            return ann == null ? item : item.withAnnouncement(ann);
+        }).toList();
     }
 
     public ComplexDetail detail(String guName, String complexNorm) {
         Header header = jdbcClient.sql(("""
-                SELECT max(complex_name) AS display_name, max(build_year) AS build_year, count(*) AS n
+                SELECT max(complex_name) AS display_name, max(dong_name) AS dong_name,
+                       max(build_year) AS build_year, count(*) AS n,
+                       count(*) FILTER (WHERE contract_date >= :recentSince) AS recent_n
                 FROM real_estate_transactions
                 WHERE gu_name = :gu AND %s = :norm
                 """).formatted(NORM))
                 .param("gu", guName).param("norm", complexNorm)
+                .param("recentSince", Times.today().minusMonths(SUMMARY_MONTHS))
                 .query((rs, n) -> new Header(
                         rs.getString("display_name"),
+                        rs.getString("dong_name"),
                         (Integer) rs.getObject("build_year"),
-                        rs.getLong("n")))
+                        rs.getLong("n"),
+                        rs.getLong("recent_n")))
                 .single();
         if (header.count() == 0 || header.displayName() == null) {
             throw new ApiException(ErrorCode.INVALID_REGION, "해당 단지를 찾을 수 없습니다.");
@@ -140,9 +240,10 @@ public class ComplexService {
         List<com.jipbyul.api.transaction.dto.RecentTransactionsResponse.Item> recent =
                 transactionService.recentByComplex(guName, complexNorm, RECENT_TX_LIMIT);
 
-        return new ComplexDetail(complexNorm, header.displayName(), guName, header.buildYear(),
-                saleTrend, bandSummary, recent);
+        return new ComplexDetail(complexNorm, header.displayName(), guName, header.dongName(),
+                header.buildYear(), header.recentCount(), saleTrend, bandSummary, recent);
     }
 
-    private record Header(String displayName, Integer buildYear, long count) {}
+    private record Header(String displayName, String dongName, Integer buildYear,
+                          long count, long recentCount) {}
 }

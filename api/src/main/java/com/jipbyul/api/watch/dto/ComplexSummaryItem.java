@@ -9,4 +9,5 @@ public record ComplexSummaryItem(
         long recentTransactionCount,
         Long latestSalePriceManwon,
         LocalDate latestSaleContractDate,
-        long openAnnouncementCount) {}
+        long openAnnouncementCount,
+        boolean txAlertEnabled) {}

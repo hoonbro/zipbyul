@@ -19,8 +19,10 @@ public record FeedHomeResponse(
 
     public record UserCard(UUID anonymousId, List<String> watchRegions, List<String> interestTypes) {}
 
+    /** W1/M2 히어로 카드 — refId 딥링크·안전마진 칩·임대형 보증금/발표일 칩. */
     public record UrgentEvent(
             long eventId,
+            long refId,
             String eventType,
             String title,
             String regionName,
@@ -28,7 +30,14 @@ public record FeedHomeResponse(
             long dDay,
             int baseScore,
             int stars,
-            String sourceName) {}
+            String sourceName,
+            String supplyType,
+            Boolean priceCap,
+            String marginGrade,
+            String marginHouseType,
+            Long marginManwon,
+            Long depositManwon,
+            LocalDate winnerAnnounceDate) {}
 
     public record DataFreshness(
             OffsetDateTime lastSuccessfulCollectAt,

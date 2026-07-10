@@ -10,6 +10,7 @@ import re
 import httpx
 
 from ..common.db import get_conn
+from ..common.regions import active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
 from ..normalize.announcement_unit import upsert_units
@@ -55,9 +56,10 @@ _MDL_FIELDS = {
 # 주의: SUPLY_AR은 전용이 아니라 '공급면적'이라 매칭에 부적합 → area_m2는 HOUSE_TY에서 전용 파싱.
 
 
-def _is_seoul(item: dict) -> bool:
-    """공급지역명에 '서울' 포함 여부 (다지역 공고 '경기,서울,인천' 포함)."""
-    return "서울" in (item.get("SUBSCRPT_AREA_CODE_NM") or "")
+def _in_scope(item: dict) -> bool:
+    """공급지역명에 활성 시/도(서울·경기) 포함 여부 (다지역 공고 '경기,서울,인천' 포함)."""
+    area = item.get("SUBSCRPT_AREA_CODE_NM") or ""
+    return any(sido in area for sido in active_sido_names())
 
 
 def _map_supply(raw_name: str | None) -> str:
@@ -98,9 +100,9 @@ class ApplyhomeAptAdapter(BaseAdapter):
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
-        seoul_items = [i for i in items if _is_seoul(i)]
+        scoped_items = [i for i in items if _in_scope(i)]
         count = 0
-        for item in seoul_items:
+        for item in scoped_items:
             is_new = upsert_announcement(
                 source_code   = self.source_code,
                 source_ref_id = item["PBLANC_NO"],
@@ -108,7 +110,7 @@ class ApplyhomeAptAdapter(BaseAdapter):
                 title         = item.get("HOUSE_NM", ""),
                 supply_type   = _map_supply(item.get("HOUSE_DTL_SECD_NM")
                                             or item.get("HOUSE_SECD_NM")),
-                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", "")),
+                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
                 bjd_code      = None,
                 dong_name     = _dong_from_addr(item.get("HSSPLY_ADRES")),
                 complex_norm  = _complex_norm(item.get("HOUSE_NM")),
@@ -129,10 +131,11 @@ class ApplyhomeAptAdapter(BaseAdapter):
             if is_new:
                 count += 1
 
-        seoul_pnos = {str(i["PBLANC_NO"]) for i in seoul_items}
-        unit_count = _collect_units(self.client, _APT_MDL_URL, self.source_code, seoul_pnos)
-        logger.info("[%s] 서울 %d/%d건 upsert (신규 %d), 주택형 %d건",
-                    self.source_code, len(seoul_items), len(items), count, unit_count)
+        scoped_pnos = {str(i["PBLANC_NO"]) for i in scoped_items}
+        unit_count = _collect_units(self.client, _APT_MDL_URL, self.source_code, scoped_pnos)
+        logger.info("[%s] 대상지역 %d/%d건 upsert (신규 %d), 주택형 %d건",
+                    self.source_code, len(scoped_items), len(items), count, unit_count)
+        self.record_collect_stats(len(scoped_items), count)
         return count
 
 
@@ -144,16 +147,16 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
-        seoul_items = [i for i in items if _is_seoul(i)]
+        scoped_items = [i for i in items if _in_scope(i)]
         count = 0
-        for item in seoul_items:
+        for item in scoped_items:
             is_new = upsert_announcement(
                 source_code   = self.source_code,
                 source_ref_id = item["PBLANC_NO"],
                 pblanc_no     = item.get("PBLANC_NO"),
                 title         = item.get("HOUSE_NM", ""),
                 supply_type   = _map_supply(item.get("HOUSE_SECD_NM")),
-                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", "")),
+                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
                 bjd_code      = None,
                 dong_name     = _dong_from_addr(item.get("HSSPLY_ADRES")),
                 complex_norm  = _complex_norm(item.get("HOUSE_NM")),
@@ -172,14 +175,15 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
             if is_new:
                 count += 1
 
-        seoul_pnos = {str(i["PBLANC_NO"]) for i in seoul_items}
-        unit_count = _collect_units(self.client, _UNRANKED_MDL_URL, self.source_code, seoul_pnos)
-        logger.info("[%s] 서울 %d/%d건 (신규 %d), 주택형 %d건",
-                    self.source_code, len(seoul_items), len(items), count, unit_count)
+        scoped_pnos = {str(i["PBLANC_NO"]) for i in scoped_items}
+        unit_count = _collect_units(self.client, _UNRANKED_MDL_URL, self.source_code, scoped_pnos)
+        logger.info("[%s] 대상지역 %d/%d건 (신규 %d), 주택형 %d건",
+                    self.source_code, len(scoped_items), len(items), count, unit_count)
+        self.record_collect_stats(len(scoped_items), count)
         return count
 
 
-def _pblpvtrent_fields(item: dict) -> dict:
+def _pblpvtrent_fields(item: dict, gu_names: tuple[str, ...]) -> dict:
     """공공지원민간임대 한 행 → upsert_announcement 인자(dict). 순수 함수(테스트용).
 
     HOUSE_SECD_NM은 전부 '공공지원민간임대'. 청년안심주택은 그 부분집합이라
@@ -191,7 +195,7 @@ def _pblpvtrent_fields(item: dict) -> dict:
         "pblanc_no":     item.get("PBLANC_NO"),
         "title":         item.get("HOUSE_NM", ""),
         "supply_type":   "YOUTH_SAFE_HOUSE",
-        "gu_name":       _gu_from_addr(item.get("HSSPLY_ADRES", "")),
+        "gu_name":       _gu_from_addr(item.get("HSSPLY_ADRES", ""), gu_names),
         "dong_name":     _dong_from_addr(item.get("HSSPLY_ADRES")),
         "complex_norm":  _complex_norm(item.get("HOUSE_NM")),
         "apply_start":   item.get("SUBSCRPT_RCEPT_BGNDE"),
@@ -219,31 +223,27 @@ class ApplyhomePblPvtRentAdapter(BaseAdapter):
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
-        seoul_items = [i for i in items if _is_seoul(i)]
+        scoped_items = [i for i in items if _in_scope(i)]
         count = 0
-        for item in seoul_items:
+        for item in scoped_items:
             is_new = upsert_announcement(
                 source_code = self.source_code,
                 bjd_code    = None,
                 emitter     = self.emit_event,
-                **_pblpvtrent_fields(item),
+                **_pblpvtrent_fields(item, active_gu_names()),
             )
             if is_new:
                 count += 1
-        logger.info("[%s] 서울 %d/%d건 upsert (신규 %d)",
-                    self.source_code, len(seoul_items), len(items), count)
+        logger.info("[%s] 대상지역 %d/%d건 upsert (신규 %d)",
+                    self.source_code, len(scoped_items), len(items), count)
+        self.record_collect_stats(len(scoped_items), count)
         return count
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
-_GU_NAMES = [
-    "종로구","중구","용산구","성동구","광진구","동대문구","중랑구","성북구",
-    "강북구","도봉구","노원구","은평구","서대문구","마포구","양천구","강서구",
-    "구로구","금천구","영등포구","동작구","관악구","서초구","강남구","송파구","강동구",
-]
-
-def _gu_from_addr(addr: str) -> str | None:
-    for gu in _GU_NAMES:
+def _gu_from_addr(addr: str, gu_names: tuple[str, ...]) -> str | None:
+    """주소에서 gu_name 추출. gu_names는 긴 이름 우선 정렬(active_gu_names())."""
+    for gu in gu_names:
         if gu in addr:
             return gu
     return None

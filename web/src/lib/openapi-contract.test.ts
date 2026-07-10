@@ -24,6 +24,8 @@ describe('OpenAPI contract smoke checks', () => {
       '/v1/me/data',
       '/v1/feed/home',
       '/v1/market-index/house-price-outlook',
+      '/v1/market-index/market-temp',
+      '/v1/market-index/jeonse-temp',
       '/v1/regions',
       '/v1/calendar',
       '/v1/announcements',
@@ -33,7 +35,23 @@ describe('OpenAPI contract smoke checks', () => {
       '/v1/complexes/detail',
       '/v1/watch/regions/summary',
       '/v1/watch/complexes',
+      '/v1/watch/complexes/alert',
       '/v1/notifications',
+      '/v1/source-status',
+    ].forEach((path) => {
+      expect(pathSection(path)).toContain(path)
+    })
+  })
+
+  it('documents internal backoffice paths used by admin', () => {
+    [
+      '/internal/source-health',
+      '/internal/admin/collect',
+      '/internal/admin/collect/jobs',
+      '/internal/admin/collect/logs',
+      '/internal/admin/announcement',
+      '/internal/admin/announcement/{id}/publish',
+      '/internal/notifications/run-once',
     ].forEach((path) => {
       expect(pathSection(path)).toContain(path)
     })
@@ -54,6 +72,8 @@ describe('OpenAPI contract smoke checks', () => {
       'contractFrom',
       'contractTo',
       'recentDays',
+      'bjdCodes',
+      'scope',
     ].forEach((param) => {
       expect(transactions).toContain(`name: ${param}`)
     })
@@ -68,7 +88,23 @@ describe('OpenAPI contract smoke checks', () => {
       'monthlyRentManwon: { type: [integer, \'null\'], format: int64 }',
       'ComplexDetail:',
       'ComplexSummaryItem:',
+      'txAlertEnabled: { type: boolean }',
       'RegionItem:',
+      'SourceStatusItem:',
+      'DataPreview:',
+      'RegionGroups:',
+      'totalCount: { type: integer, format: int64',
+      'ComplexSearchResponse:',
+      'activeAnnouncement:',
+      'SelfIndex:',
+      'changeFromPrevWeek: { type: [number, \'null\'] }',
+      'CollectJobLog:',
+      'trigger: { type: string }',
+      'newCount: { type: [integer, \'null\'] }',
+      'duplicateCount: { type: [integer, \'null\'] }',
+      'CollectionJob:',
+      'ManualAnnouncementQueueItem:',
+      'DRAFT',
     ].forEach((field) => {
       expect(openapi).toContain(field)
     })

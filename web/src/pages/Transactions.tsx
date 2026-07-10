@@ -241,7 +241,7 @@ export default function Transactions() {
   const tx = useRecentTransactions(toParams(filters))
   const watched = useWatchComplexes()
   const regionGroups = useRegionGroups()
-  const watchRegions = prefs.data?.watchRegions ?? []
+  const watchRegions = useMemo(() => prefs.data?.watchRegions ?? [], [prefs.data])
   const watchGus = useMemo(() => [...new Set(watchRegions.map((r) => r.guName))], [watchRegions])
   const regionMetaByGu = useMemo(() => {
     const map = new Map<string, RegionMeta>()

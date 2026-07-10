@@ -12,7 +12,6 @@ from jipbyul_collector.adapters.applyhome import (
 from jipbyul_collector.adapters.lh import _map_supply as lh_map_supply
 from jipbyul_collector.normalize.announcement import _make_hash, _parse_date
 
-
 # active_gu_names()와 동일 규칙: 긴 이름 우선 정렬(부분 문자열 오매칭 방지)
 _GU_NAMES = ("성남시 분당구", "마포구", "강동구", "은평구", "구리시")
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Gauge, Thermometer } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingSwitch, Skeleton, TagBadge, Toggle, cx } from '../components/ui'
@@ -42,17 +42,12 @@ export default function MarketOutlook() {
     () => (prefs?.watchRegions.some((r) => r.sidoName === '경기') ? 'GYEONGGI' : 'SEOUL'),
     [prefs],
   )
-  const [region, setRegionState] = useState<IndexRegion>('SEOUL')
-  const [regionTouched, setRegionTouched] = useState(false)
+  const [selectedRegion, setSelectedRegion] = useState<IndexRegion | null>(null)
+  const region = selectedRegion ?? preferredRegion
   const activeTab = TABS.find((t) => t.key === tab) ?? TABS[0]
 
-  useEffect(() => {
-    if (!regionTouched) setRegionState(preferredRegion)
-  }, [preferredRegion, regionTouched])
-
   const setRegion = (next: IndexRegion) => {
-    setRegionTouched(true)
-    setRegionState(next)
+    setSelectedRegion(next)
   }
 
   return (

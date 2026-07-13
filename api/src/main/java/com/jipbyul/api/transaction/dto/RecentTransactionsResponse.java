@@ -28,5 +28,6 @@ public record RecentTransactionsResponse(List<Item> items, long totalCount, Stri
             String jibun,
             BigDecimal landAreaM2,
             Long monthlyRentManwon,
-            Long prevPriceManwon) {}
+            Long prevPriceManwon,
+            Long prevMonthlyRentManwon) {}
 }

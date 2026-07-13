@@ -1,50 +1,319 @@
-"""LH 분양임대공고 어댑터."""
+"""LH 분양임대 공고 목록·상세·공급정보 어댑터."""
+
+from __future__ import annotations
+
 import json
 import logging
+import re
+from collections import OrderedDict
+
+import httpx
 
 from ..common.db import get_conn
-from ..common.regions import active_sido_names
+from ..common.regions import active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
+from ..normalize.announcement_detail import replace_announcement_detail
 from .base import BaseAdapter
 
 logger = logging.getLogger(__name__)
 
-_LIST_URL = ("https://apis.data.go.kr/B552555"
-             "/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1")
+_LIST_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
+_DETAIL_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
+_SUPPLY_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1"
 
-# UPP_AIS_TP_CD → supply_type
-_UPP_MAP = {
-    "06": "HAPPY_HOUSE",    # 임대주택 (행복주택·국민임대·매입임대 포함)
-    "05": "PUBLIC_SALE",    # 분양주택
-}
-# AIS_TP_CD_NM 세부 오버라이드
 _DETAIL_MAP = {
-    "행복주택":   "HAPPY_HOUSE",
-    "국민임대":   "NATIONAL_RENTAL",
-    "매입임대":   "PURCHASE_RENTAL",
-    "전세임대":   "JEONSE_RENTAL",
-    "공공분양":   "PUBLIC_SALE",
+    "행복주택": "HAPPY_HOUSE",
+    "국민임대": "NATIONAL_RENTAL",
+    "매입임대": "PURCHASE_RENTAL",
+    "전세임대": "JEONSE_RENTAL",
+    "공공분양": "PUBLIC_SALE",
+    "분양주택": "PUBLIC_SALE",
 }
-
-_GU_NAMES = [
-    "종로구","중구","용산구","성동구","광진구","동대문구","중랑구","성북구",
-    "강북구","도봉구","노원구","은평구","서대문구","마포구","양천구","강서구",
-    "구로구","금천구","영등포구","동작구","관악구","서초구","강남구","송파구","강동구",
-]
+_RENTAL_TYPES = {"HAPPY_HOUSE", "NATIONAL_RENTAL", "PURCHASE_RENTAL", "JEONSE_RENTAL"}
 
 
-def _gu_from_name(cnp_cd_nm: str | None) -> str | None:
-    """CNP_CD_NM(e.g. '서울특별시')는 자치구가 없어 별도 매핑 불필요 — None 반환."""
+def _map_supply(item: dict) -> str | None:
+    """지원하는 주택 공고만 명시적으로 매핑한다. 알 수 없는 유형은 노출하지 않는다."""
+    detail = (item.get("AIS_TP_CD_NM") or "").strip()
+    for name, supply_type in _DETAIL_MAP.items():
+        if name in detail:
+            return supply_type
     return None
 
 
-def _map_supply(item: dict) -> str:
-    detail = item.get("AIS_TP_CD_NM", "")
-    for k, v in _DETAIL_MAP.items():
-        if k in detail:
-            return v
-    return _UPP_MAP.get(item.get("UPP_AIS_TP_CD", ""), "HAPPY_HOUSE")
+def _presentation_type(supply_type: str) -> str:
+    if supply_type in {"HAPPY_HOUSE", "NATIONAL_RENTAL"}:
+        return "COMPLEX_RENTAL"
+    if supply_type in {"PURCHASE_RENTAL", "JEONSE_RENTAL"}:
+        return "SCATTERED_RENTAL"
+    return "SALE"
+
+
+def _recruitment_type(title: str) -> str:
+    if "상시" in title:
+        return "ROLLING"
+    if "추가" in title:
+        return "ADDITIONAL"
+    if "예비" in title:
+        return "WAITLIST"
+    return "NEW"
+
+
+_TARGET_KEYWORDS = OrderedDict([
+    ("YOUTH", ("청년", "대학생", "취업준비생", "사회초년생")),
+    ("NEWLYWED", ("신혼", "신생아")),
+    ("SENIOR", ("고령자",)),
+    ("MULTI_CHILD", ("다자녀",)),
+    ("HOUSING_BENEFIT", ("주거급여",)),
+])
+
+
+def _target_groups(*texts: str | None) -> list[str]:
+    joined = " ".join(t for t in texts if t)
+    return [code for code, words in _TARGET_KEYWORDS.items() if any(w in joined for w in words)]
+
+
+def _response_body(payload: object) -> dict:
+    if isinstance(payload, list) and len(payload) > 1 and isinstance(payload[1], dict):
+        return payload[1]
+    return {}
+
+
+def _parse_int(value: object) -> int | None:
+    text = str(value or "").replace(",", "").strip()
+    return int(text) if re.fullmatch(r"-?\d+", text) else None
+
+
+def _parse_float(value: object) -> float | None:
+    text = str(value or "").replace(",", "").strip()
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def _iso_date(value: str | None) -> str | None:
+    if not value:
+        return None
+    match = re.search(r"(\d{4})[.-]?(\d{2})[.-]?(\d{2})", value)
+    return f"{match[1]}-{match[2]}-{match[3]}" if match else None
+
+
+def _at_kst(value: str | None, default_time: str = "00:00") -> str | None:
+    date = _iso_date(value)
+    if date is None:
+        return None
+    time_match = re.search(r"\b(\d{1,2}:\d{2})\b", value or "")
+    time = time_match[1] if time_match else default_time
+    return f"{date}T{time}:00+09:00"
+
+
+def _period(value: str | None) -> tuple[str | None, str | None]:
+    if not value:
+        return None, None
+    parts = re.split(r"\s*[~∼]\s*", value, maxsplit=1)
+    start = _at_kst(parts[0])
+    end = _at_kst(parts[1], "23:59") if len(parts) > 1 else None
+    return start, end
+
+
+def _schedule_rows(detail: dict) -> list[dict]:
+    rows = detail.get("dsSplScdl") or []
+    if not rows:
+        return []
+    row = rows[0]
+    application_start, application_end = _period(row.get("ACP_DTTM"))
+    application_start = application_start or _at_kst(row.get("SBSC_ACP_ST_DT"))
+    application_end = application_end or _at_kst(row.get("SBSC_ACP_CLSG_DT"), "23:59")
+    definitions = [
+        ("APPLICATION", application_start, application_end, "청약 접수"),
+        ("DOCUMENT_RESULT", _at_kst(row.get("PPR_SBM_OPE_ANC_DT")), None, "서류대상자 발표"),
+        (
+            "DOCUMENT_SUBMIT",
+            _at_kst(row.get("PPR_ACP_ST_DT")),
+            _at_kst(row.get("PPR_ACP_CLSG_DT"), "23:59"),
+            "서류 제출",
+        ),
+        ("WINNER_ANNOUNCEMENT", _at_kst(row.get("PZWR_ANC_DT")), None, "당첨자 발표"),
+        (
+            "CONTRACT",
+            _at_kst(row.get("CTRT_ST_DT")),
+            _at_kst(row.get("CTRT_ED_DT"), "23:59"),
+            "계약",
+        ),
+        (
+            "HOUSE_VIEW",
+            _at_kst(row.get("HS_VIE_ST_DT")),
+            _at_kst(row.get("HS_VIE_ED_DT"), "23:59"),
+            "주택 열람",
+        ),
+    ]
+    return [
+        {"event_type": event, "starts_at": start, "ends_at": end, "label": label}
+        for event, start, end, label in definitions
+        if start or end
+    ]
+
+
+def _extract_regions(texts: list[str | None], gu_names: tuple[str, ...]) -> list[dict]:
+    joined = " ".join(text for text in texts if text)
+    found = [gu for gu in gu_names if gu in joined]
+    # 긴 명칭을 먼저 찾은 뒤 부분 일치 자치구를 제거한다.
+    unique = []
+    for gu in found:
+        if not any(gu != other and gu in other for other in found) and gu not in unique:
+            unique.append(gu)
+    return [{"gu_name": gu} for gu in unique]
+
+
+def _first(row: dict, *keys: str) -> object:
+    return next((row.get(key) for key in keys if row.get(key) not in (None, "")), None)
+
+
+def _dong_from_address(address: str | None) -> str | None:
+    if not address:
+        return None
+    matches = re.findall(r"(?:^|\s)([가-힣0-9]+(?:동|읍|면))(?:\s|$)", address)
+    return matches[-1] if matches else None
+
+
+def _supply_sites(supply: dict, presentation: str, gu_names: tuple[str, ...]) -> list[dict]:
+    grouped: OrderedDict[tuple[str, str], dict] = OrderedDict()
+    for dataset, rows in supply.items():
+        if not dataset.startswith("dsList") or dataset.endswith("Nm") or not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(_first(row, "SBD_LGO_NM", "LCC_NM", "HS_NM", "SBD_NM") or "").strip()
+            address = str(_first(row, "LGDN_DTL_ADR", "ADR", "HS_ADR") or "").strip()
+            if not name and not address:
+                continue
+            key = (name, address)
+            site = grouped.setdefault(key, {
+                "site_kind": "PROPERTY" if presentation == "SCATTERED_RENTAL" else "COMPLEX",
+                "name": name or address,
+                "address": address or None,
+                "gu_name": next((gu for gu in gu_names if gu in f"{name} {address}"), None),
+                "dong_name": _dong_from_address(address),
+                "offerings": [],
+            })
+            deposit = _parse_int(_first(row, "LS_GMY", "LS_DPST"))
+            rent = _parse_int(_first(row, "RFE", "MM_RFE"))
+            terms = None
+            if deposit is None or rent is None:
+                raw_terms = [str(v) for v in (_first(row, "LS_GMY", "LS_DPST"), _first(row, "RFE", "MM_RFE")) if v]
+                terms = " · ".join(raw_terms) or None
+            house_type = _first(row, "HTY_NNA", "HTY_NM", "HS_TY_NM")
+            site["offerings"].append({
+                "target_group": (_target_groups(str(house_type))[0] if _target_groups(str(house_type)) else None),
+                "house_type": str(house_type) if house_type is not None else None,
+                "area_m2": _parse_float(_first(row, "DDO_AR", "EXCLUSE_AR", "AR")),
+                "total_count": _parse_int(_first(row, "HSH_CNT", "TOT_HSH_CNT")),
+                "supply_count": _parse_int(_first(row, "NOW_HSH_CNT", "SPL_HSH_CNT")),
+                "waitlist_count": _parse_int(_first(row, "RCR_HSH_CNT", "PRE_RCR_HSH_CNT")),
+                "deposit_min_won": deposit,
+                "deposit_max_won": deposit,
+                "monthly_rent_min_won": rent,
+                "monthly_rent_max_won": rent,
+                "terms_text": terms,
+            })
+    return list(grouped.values())
+
+
+def _merge_detail_sites(
+    sites: list[dict], detail: dict, presentation: str, gu_names: tuple[str, ...]
+) -> list[dict]:
+    """상세 API의 단지 주소를 공급 API의 주택형 행과 단지명으로 결합한다."""
+    by_name = {site.get("name"): site for site in sites if site.get("name")}
+    for row in detail.get("dsSbd") or []:
+        name = str(row.get("LCC_NT_NM") or "").strip()
+        address = " ".join(
+            str(row.get(key) or "").strip() for key in ("LGDN_ADR", "LGDN_DTL_ADR")
+        ).strip()
+        site = by_name.get(name)
+        if site is None:
+            site = {
+                "site_kind": "PROPERTY" if presentation == "SCATTERED_RENTAL" else "COMPLEX",
+                "name": name or address,
+                "address": address or None,
+                "dong_name": _dong_from_address(address),
+                "offerings": [],
+            }
+            sites.append(site)
+            if name:
+                by_name[name] = site
+        elif address:
+            site["address"] = address
+            site["dong_name"] = _dong_from_address(address)
+        site["gu_name"] = next(
+            (gu for gu in gu_names if gu in f"{site.get('name', '')} {site.get('address', '')}"),
+            site.get("gu_name"),
+        )
+    return sites
+
+
+def _attachments(detail: dict) -> list[dict]:
+    return [
+        {
+            "file_type": row.get("SL_PAN_AHFL_DS_CD_NM"),
+            "file_name": row.get("CMN_AHFL_NM"),
+            "file_url": row.get("AHFL_URL"),
+        }
+        for row in (detail.get("dsAhflInfo") or []) + (detail.get("dsSbdAhfl") or [])
+        if row.get("CMN_AHFL_NM") and row.get("AHFL_URL")
+    ]
+
+
+def _detail_fields(item: dict, detail_payload: object, supply_payload: object, gu_names: tuple[str, ...]) -> dict:
+    detail = _response_body(detail_payload)
+    supply = _response_body(supply_payload)
+    schedule_source = (detail.get("dsSplScdl") or [{}])[0]
+    etc = (detail.get("dsEtcInfo") or [{}])[0]
+    presentation = _presentation_type(_map_supply(item) or "")
+    sites = _merge_detail_sites(
+        _supply_sites(supply, presentation, gu_names), detail, presentation, gu_names
+    )
+    region_text = etc.get("ARAG_RCR_HSH_CTS")
+    regions = _extract_regions(
+        [region_text, item.get("PAN_NM"), *(site.get("address") for site in sites)],
+        gu_names,
+    )
+    schedules = _schedule_rows(detail)
+    targets = _target_groups(
+        item.get("PAN_NM"),
+        *(offering.get("house_type") for site in sites for offering in site["offerings"]),
+    )
+    return {
+        "presentation_type": presentation,
+        "recruitment_type": _recruitment_type(item.get("PAN_NM") or ""),
+        "target_groups": targets,
+        "published_date": _iso_date(item.get("PAN_DT")),
+        "notice_status": item.get("PAN_SS"),
+        "regions": regions,
+        "schedules": schedules,
+        "sites": sites,
+        "attachments": _attachments(detail),
+        "apply_start": _iso_date(schedule_source.get("SBSC_ACP_ST_DT")) or item.get("PAN_NT_ST_DT"),
+        "apply_end": _iso_date(schedule_source.get("SBSC_ACP_CLSG_DT")) or item.get("CLSG_DT"),
+        "winner_date": _iso_date(schedule_source.get("PZWR_ANC_DT")),
+        "contract_date": _iso_date(schedule_source.get("CTRT_ST_DT")),
+        "summary": {
+            key: value
+            for key, value in {
+                "지역": item.get("CNP_CD_NM"),
+                "유형": item.get("AIS_TP_CD_NM"),
+                "상태": item.get("PAN_SS"),
+                "공고일": item.get("PAN_DT"),
+                "모집지역": region_text,
+                "임대조건": etc.get("LSC_CTS"),
+                "임대기간": etc.get("LSTR_CTS"),
+                "주의사항": etc.get("CAU_FCTS") or etc.get("ETC_CTS2"),
+            }.items()
+            if value
+        },
+    }
 
 
 class LhNoticeAdapter(BaseAdapter):
@@ -55,60 +324,105 @@ class LhNoticeAdapter(BaseAdapter):
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
+
+        gu_names = active_gu_names()
         count = 0
         for item in items:
-            is_new = upsert_announcement(
-                source_code   = self.source_code,
-                source_ref_id = item["PAN_ID"],
-                pblanc_no     = item.get("PAN_ID"),
-                title         = item.get("PAN_NM", ""),
-                supply_type   = _map_supply(item),
-                gu_name       = None,   # LH 공고는 구 단위 미제공 (CNP_CD_NM=시도)
-                bjd_code      = None,
-                apply_start   = item.get("PAN_NT_ST_DT"),
-                apply_end     = item.get("CLSG_DT"),
-                winner_date   = None,
-                contract_date = None,
-                source_url    = item.get("DTL_URL"),
-                summary_json  = {
-                    "지역":  item.get("CNP_CD_NM"),
-                    "유형":  item.get("AIS_TP_CD_NM"),
-                    "상태":  item.get("PAN_SS"),
-                    "공고일": item.get("PAN_DT"),
-                },
-                emitter       = self.emit_event,
-            )
-            if is_new:
+            if self._process_item(item, gu_names):
                 count += 1
-        logger.info("[%s] 대상지역 %d건 (신규 %d)", self.source_code, len(items), count)
+
+        logger.info("[%s] 지원 주택공고 %d건 (신규 %d)", self.source_code, len(items), count)
         self.record_collect_stats(len(items), count)
         return count
 
+    def _process_item(self, item: dict, gu_names: tuple[str, ...]) -> bool:
+        detail_payload, supply_payload = self._fetch_child_payloads(item)
+        fields = _detail_fields(item, detail_payload, supply_payload, gu_names)
+        regions = fields["regions"]
+        is_new = upsert_announcement(
+            source_code=self.source_code,
+            source_ref_id=item["PAN_ID"],
+            pblanc_no=item.get("PAN_ID"),
+            title=item.get("PAN_NM", ""),
+            supply_type=_map_supply(item),
+            gu_name=regions[0]["gu_name"] if regions else None,
+            bjd_code=None,
+            apply_start=fields["apply_start"],
+            apply_end=fields["apply_end"],
+            winner_date=fields["winner_date"],
+            contract_date=fields["contract_date"],
+            source_url=item.get("DTL_URL"),
+            summary_json=fields["summary"],
+            emitter=self.emit_event,
+        )
+        replace_announcement_detail(
+            self.source_code,
+            item["PAN_ID"],
+            presentation_type=fields["presentation_type"],
+            recruitment_type=fields["recruitment_type"],
+            target_groups=fields["target_groups"],
+            published_date=fields["published_date"],
+            notice_status=fields["notice_status"],
+            regions=regions,
+            schedules=fields["schedules"],
+            sites=fields["sites"],
+            attachments=fields["attachments"],
+        )
+        with get_conn() as conn:
+            self.save_raw(conn, {"detail": detail_payload, "supply": supply_payload})
+        return is_new
+
+    def _params(self, item: dict) -> dict:
+        return {
+            "serviceKey": SERVICE_KEY,
+            "SPL_INF_TP_CD": item.get("SPL_INF_TP_CD"),
+            "CCR_CNNT_SYS_DS_CD": item.get("CCR_CNNT_SYS_DS_CD"),
+            "PAN_ID": item.get("PAN_ID"),
+            "UPP_AIS_TP_CD": item.get("UPP_AIS_TP_CD"),
+            "AIS_TP_CD": item.get("AIS_TP_CD"),
+        }
+
+    def _fetch_child_payloads(self, item: dict) -> tuple[object, object]:
+        if _map_supply(item) not in _RENTAL_TYPES:
+            return [], []
+        try:
+            detail = self.client.get(_DETAIL_URL, params=self._params(item), timeout=30)
+            detail.raise_for_status()
+            supply = self.client.get(_SUPPLY_URL, params=self._params(item), timeout=30)
+            supply.raise_for_status()
+            return self._decode(detail), self._decode(supply)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("LH 상세 수집 실패 PAN_ID=%s: %s", item.get("PAN_ID"), exc)
+            return [], []
+
+    @staticmethod
+    def _decode(response: httpx.Response) -> object:
+        try:
+            return json.loads(response.content.decode("utf-8"))
+        except UnicodeDecodeError:
+            return json.loads(response.content.decode("cp949"))
+
     def _fetch_in_scope(self) -> tuple[list[dict], list[dict]]:
-        """활성 시/도(서울·경기) 공고만 필터링 (CNP_CD_NM 텍스트 기준). 전체 페이지 순회."""
-        scoped, raw_pages, page, pg_sz = [], [], 1, 100
+        """활성 시·도의 지원 주택 유형만 수집한다. 전체 페이지를 순회한다."""
+        scoped, raw_pages, page, page_size = [], [], 1, 100
         while True:
-            r = self.client.get(_LIST_URL, params={
-                "serviceKey": SERVICE_KEY,
-                "PG_SZ": pg_sz,
-                "PAGE":  page,
-            }, timeout=30)
-            r.raise_for_status()
-            # LH는 본문이 CP949인데 UTF-8로 선언될 때가 있어 폴백 디코딩.
-            try:
-                data = json.loads(r.content.decode("utf-8"))
-            except UnicodeDecodeError:
-                data = json.loads(r.content.decode("cp949"))
+            response = self.client.get(
+                _LIST_URL,
+                params={"serviceKey": SERVICE_KEY, "PG_SZ": page_size, "PAGE": page},
+                timeout=30,
+            )
+            response.raise_for_status()
+            data = self._decode(response)
             raw_pages.append(data)
             batch = data[1].get("dsList", []) if isinstance(data, list) and len(data) > 1 else []
             total = int(batch[0].get("ALL_CNT", 0)) if batch else 0
-
             scoped.extend(
-                i for i in batch
-                if any(sido in (i.get("CNP_CD_NM") or "") for sido in active_sido_names())
+                item
+                for item in batch
+                if _map_supply(item) is not None
+                and any(sido in (item.get("CNP_CD_NM") or "") for sido in active_sido_names())
             )
-
-            if page * pg_sz >= total:
+            if page * page_size >= total:
                 break
             page += 1
         return scoped, raw_pages

@@ -31,6 +31,8 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
     datefmt="%H:%M:%S",
 )
+# httpx INFO 로그에는 serviceKey 쿼리 파라미터가 포함되므로 외부 요청 URL을 기록하지 않는다.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("collect")
 
 _ADAPTERS = {
@@ -140,6 +142,7 @@ def drain_manual_announcements() -> None:
     """
     from jipbyul_collector.common.db import get_conn
     from jipbyul_collector.normalize.announcement import _make_hash, upsert_announcement
+    from jipbyul_collector.normalize.announcement_detail import replace_announcement_detail
     from jipbyul_collector.normalize.announcement_unit import upsert_units
 
     with get_conn() as conn:
@@ -179,6 +182,89 @@ def drain_manual_announcements() -> None:
             summary_json={"manual": True},
             emitter=_ManualEmitter().emit_event,
             dong_name=payload.get("dongName"),
+        )
+        supply_type = payload.get("supplyType")
+        presentation_type = (
+            "COMPLEX_RENTAL"
+            if supply_type in {"HAPPY_HOUSE", "LONG_TERM_JEONSE"}
+            else "SCATTERED_RENTAL"
+        )
+        schedules = []
+        if payload.get("applyStart") or payload.get("applyEnd"):
+            schedules.append({
+                "event_type": "APPLICATION",
+                "starts_at": (
+                    f"{payload['applyStart']}T00:00:00+09:00" if payload.get("applyStart") else None
+                ),
+                "ends_at": (
+                    f"{payload['applyEnd']}T23:59:00+09:00" if payload.get("applyEnd") else None
+                ),
+                "label": "청약 접수",
+            })
+        for event_type, field, label in (
+            ("WINNER_ANNOUNCEMENT", "winnerDate", "당첨자 발표"),
+            ("CONTRACT", "contractDate", "계약"),
+        ):
+            if payload.get(field):
+                schedules.append({
+                    "event_type": event_type,
+                    "starts_at": f"{payload[field]}T00:00:00+09:00",
+                    "label": label,
+                })
+        region_names = list(dict.fromkeys(
+            [name for name in [payload.get("guName"), *(payload.get("regions") or [])] if name]
+        ))
+        sites = [
+            {
+                "source_site_ref": site.get("sourceSiteRef"),
+                "site_kind": site.get("siteKind") or (
+                    "COMPLEX" if presentation_type == "COMPLEX_RENTAL" else "PROPERTY"
+                ),
+                "name": site.get("name"),
+                "address": site.get("address"),
+                "gu_name": site.get("guName"),
+                "dong_name": site.get("dongName"),
+                "offerings": [
+                    {
+                        "target_group": offering.get("targetGroup"),
+                        "house_type": offering.get("houseType"),
+                        "area_m2": offering.get("areaM2"),
+                        "total_count": offering.get("totalCount"),
+                        "supply_count": offering.get("supplyCount"),
+                        "waitlist_count": offering.get("waitlistCount"),
+                        "deposit_min_won": offering.get("depositMinWon"),
+                        "deposit_max_won": offering.get("depositMaxWon"),
+                        "monthly_rent_min_won": offering.get("monthlyRentMinWon"),
+                        "monthly_rent_max_won": offering.get("monthlyRentMaxWon"),
+                        "terms_text": offering.get("termsText"),
+                    }
+                    for offering in (site.get("offerings") or [])
+                ],
+            }
+            for site in (payload.get("sites") or [])
+        ]
+        attachments = [
+            {
+                "file_type": attachment.get("fileType"),
+                "file_name": attachment.get("fileName"),
+                "file_url": attachment.get("fileUrl"),
+            }
+            for attachment in (payload.get("attachments") or [])
+            if attachment.get("fileName") and attachment.get("fileUrl")
+        ]
+        replace_announcement_detail(
+            "ADMIN_MANUAL",
+            source_ref_id,
+            presentation_type=presentation_type,
+            recruitment_type=payload.get("recruitmentType") or "NEW",
+            target_groups=payload.get("targetGroups")
+            or (["YOUTH"] if "청년" in (payload.get("title") or "") else []),
+            published_date=payload.get("publishedDate"),
+            notice_status=payload.get("noticeStatus") or "공고중",
+            regions=[{"gu_name": name} for name in region_names],
+            schedules=schedules,
+            sites=sites,
+            attachments=attachments,
         )
         units = [
             {

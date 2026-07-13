@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 내부용 — 운영자가 SH 공공임대(청년안심주택·장기전세) 공고를 수동 등록한다.
+ * 내부용 — 운영자가 SH 공공임대 공고를 수동 등록한다.
  * 공식 API가 없는(C등급) SH 콘텐츠 입력 경로. 쓰기 경계 유지를 위해 Spring은
  * manual_announcement_queue에만 INSERT하고, 공고 본체 적재는 수집기(Python)가
  * 큐를 드레인하며 기존 upsert_announcement 경로로 처리한다.
@@ -30,7 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/admin/announcement")
 public class AnnouncementAdminController {
 
-    private static final Set<String> SH_SUPPLY = Set.of("YOUTH_SAFE_HOUSE", "LONG_TERM_JEONSE");
+    private static final Set<String> SH_SUPPLY = Set.of(
+            "YOUTH_SAFE_HOUSE", "LONG_TERM_JEONSE", "PURCHASE_RENTAL", "HAPPY_HOUSE");
     private static final String QUEUE_COLUMNS =
             "id, status, announcement_id, message, requested_at, processed_at, "
                     + "payload ->> 'title' AS title, "
@@ -117,14 +118,15 @@ public class AnnouncementAdminController {
         String supplyType = trim(command.supplyType());
         if (!SH_SUPPLY.contains(supplyType)) {
             throw new ApiException(ErrorCode.INVALID_ENUM,
-                    "supplyType은 YOUTH_SAFE_HOUSE/LONG_TERM_JEONSE 중 하나여야 합니다.");
+                    "지원하지 않는 SH 공급유형입니다.");
         }
         if (trim(command.title()).isBlank()) {
             throw new ApiException(ErrorCode.INVALID_ENUM, "공고 제목이 필요합니다.");
         }
-        requireRegion(trim(command.guName()));
+        validateRegions(command, true);
         LocalDate start = parseDate(command.applyStart(), "applyStart");
         LocalDate end = parseDate(command.applyEnd(), "applyEnd");
+        parseDate(command.publishedDate(), "publishedDate");
         if (start != null && end != null && end.isBefore(start)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "접수 마감이 접수 시작보다 빠릅니다.");
         }
@@ -134,10 +136,12 @@ public class AnnouncementAdminController {
         String supplyType = trim(command.supplyType());
         if (!supplyType.isBlank() && !SH_SUPPLY.contains(supplyType)) {
             throw new ApiException(ErrorCode.INVALID_ENUM,
-                    "supplyType은 YOUTH_SAFE_HOUSE/LONG_TERM_JEONSE 중 하나여야 합니다.");
+                    "지원하지 않는 SH 공급유형입니다.");
         }
+        validateRegions(command, false);
         LocalDate start = parseDate(command.applyStart(), "applyStart");
         LocalDate end = parseDate(command.applyEnd(), "applyEnd");
+        parseDate(command.publishedDate(), "publishedDate");
         if (start != null && end != null && end.isBefore(start)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "접수 마감이 접수 시작보다 빠릅니다.");
         }
@@ -170,6 +174,22 @@ public class AnnouncementAdminController {
         if (found == 0) {
             throw new ApiException(ErrorCode.INVALID_REGION, "지원하지 않는 자치구입니다: " + guName);
         }
+    }
+
+    private void validateRegions(AnnouncementCommand command, boolean required) {
+        String primary = trim(command.guName());
+        List<String> regions = command.regions() == null ? List.of() : command.regions().stream()
+                .map(AnnouncementAdminController::trim)
+                .filter(region -> !region.isBlank())
+                .distinct()
+                .toList();
+        if (required && primary.isBlank() && regions.isEmpty()) {
+            throw new ApiException(ErrorCode.INVALID_REGION, "자치구가 하나 이상 필요합니다.");
+        }
+        if (!primary.isBlank()) {
+            requireRegion(primary);
+        }
+        regions.forEach(this::requireRegion);
     }
 
     private static LocalDate parseDate(String value, String field) {
@@ -211,9 +231,28 @@ public class AnnouncementAdminController {
             String winnerDate,
             String contractDate,
             String sourceUrl,
-            List<Unit> units) {}
+            List<Unit> units,
+            List<String> regions,
+            String recruitmentType,
+            List<String> targetGroups,
+            String publishedDate,
+            String noticeStatus,
+            List<Site> sites,
+            List<Attachment> attachments) {}
 
     public record Unit(String houseType, Double areaM2, Integer supplyCount, Long supplyAmountManwon) {}
+
+    public record Site(
+            String sourceSiteRef, String siteKind, String name, String address,
+            String guName, String dongName, List<Offering> offerings) {}
+
+    public record Offering(
+            String targetGroup, String houseType, Double areaM2, Integer totalCount,
+            Integer supplyCount, Integer waitlistCount, Long depositMinWon,
+            Long depositMaxWon, Long monthlyRentMinWon, Long monthlyRentMaxWon,
+            String termsText) {}
+
+    public record Attachment(String fileType, String fileName, String fileUrl) {}
 
     public record QueueItem(
             long id, String status, Long announcementId, String message,

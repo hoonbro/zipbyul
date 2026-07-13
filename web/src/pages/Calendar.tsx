@@ -20,6 +20,8 @@ import { useCalendar, type RegionScope } from '../lib/hooks'
 import type { CalendarItem } from '../lib/types'
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토']
+const MOBILE_VISIBLE_DATES = 5
+const MOBILE_VISIBLE_ITEMS_PER_DATE = 3
 
 const SCOPES: { value: RegionScope; label: string }[] = [
   { value: 'WATCH', label: '관심지역만' },
@@ -158,27 +160,30 @@ function EventCard({ c }: { c: DisplayEvent }) {
     c.apply && !c.apply.sameDay ? `${c.apply.startDate.slice(5)} ~ ${c.eventDate.slice(5)}` : c.eventDate.slice(5)
   const inner = (
     <>
-      <span className="w-[3px] shrink-0 rounded-full" style={{ background: color }} />
+      <div className="flex w-[62px] shrink-0 flex-col items-start gap-1">
+        <TagBadge color={color}>{eventLabel(c)}</TagBadge>
+        {c.apply?.ongoing ? (
+          <TagBadge color="var(--color-live)">접수중</TagBadge>
+        ) : c.marginGrade ? (
+          <MarginBadge grade={c.marginGrade} className="px-1.5 py-0.5 text-[10px]" />
+        ) : null}
+      </div>
       <div className="min-w-0 flex-1">
-        <div className="mb-1 flex flex-wrap items-center gap-1.5">
-          <TagBadge color={color}>{eventLabel(c)}</TagBadge>
-          {c.apply?.sameDay && <TagBadge color="var(--color-live)">당일접수</TagBadge>}
-          {c.apply?.ongoing && <TagBadge color="var(--color-live)">접수중</TagBadge>}
-          {c.regionName && <span className="text-xs text-faint">{c.regionName}</span>}
-          {c.marginGrade && <MarginBadge grade={c.marginGrade} className="px-1.5 py-0.5 text-[10px]" />}
-          {c.priceCap && <TagBadge color="var(--color-muted)">분상제</TagBadge>}
-          {c.unranked && <TagBadge color="var(--color-muted)">무순위</TagBadge>}
-        </div>
-        <p className="mb-1.5 truncate text-[15px] font-bold text-ink">{c.title ?? '(제목 없음)'}</p>
-        <p className="flex items-center gap-2 text-[11px] text-muted">
-          <span className="font-mono">{dateText}</span>
+        <p className="truncate text-sm font-bold text-ink">{c.title ?? '(제목 없음)'}</p>
+        <p className="mt-1 truncate text-[11px] text-muted">
+          <span className="font-mono">{dateText}</span>{' '}
           {c.currentRate != null && (
-            <span className="font-mono font-bold text-ink-2">현재 {c.currentRate}%</span>
+            <span className="font-mono font-bold text-ink-2">· 현재 {c.currentRate}% </span>
           )}
-          {c.sourceName && <span className="text-faint">· {c.sourceName}</span>}
+          <span className="text-faint">
+            {[c.regionName, c.priceCap ? '분상제' : null, c.unranked ? '무순위' : null, c.sourceName]
+              .filter(Boolean)
+              .map((value) => `· ${value}`)
+              .join(' ')}
+          </span>
         </p>
       </div>
-      <div className="flex flex-col items-end justify-center">
+      <div className="flex shrink-0 flex-col items-end justify-center">
         {c.dDay < 0 ? (
           <span className="text-xs font-bold text-faint">지남</span>
         ) : c.dDay > 365 ? (
@@ -190,7 +195,7 @@ function EventCard({ c }: { c: DisplayEvent }) {
     </>
   )
   const cls = cx(
-    'flex items-stretch gap-3 rounded-card border border-line-card bg-surface p-3.5',
+    'flex min-h-[84px] items-center gap-3 rounded-card border border-line-card bg-surface px-4 py-3',
     c.dDay < 0 && 'opacity-60',
   )
   return isAnn ? (
@@ -310,6 +315,9 @@ export default function Calendar() {
   const scope = (searchParams.get('scope') as RegionScope) || (region ? undefined : 'WATCH')
   const typeGroups = (searchParams.get('types')?.split(',').filter(Boolean) ?? []) as TypeGroupKey[]
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [expandedDates, setExpandedDates] = useState<string[]>([])
+  const [showAllDates, setShowAllDates] = useState(false)
+  const [mobileMonthExpanded, setMobileMonthExpanded] = useState(false)
 
   const [sel, setSel] = useState<Date>(TODAY)
   const y = sel.getFullYear()
@@ -370,10 +378,14 @@ export default function Calendar() {
       <button
         key={iso}
         type="button"
-        onClick={() => setSel(new Date(d))}
+        onClick={() => {
+          setSel(new Date(d))
+          setExpandedDates([])
+          setShowAllDates(false)
+        }}
         className={cx(
           'flex flex-col items-center justify-center gap-[3px] rounded-inner border font-mono text-[13px] font-semibold transition',
-          compact ? 'h-[52px]' : 'h-[64px]',
+          compact ? 'h-[64px]' : 'h-[80px]',
           isSel
             ? 'border-lime/45 bg-lime-tint text-lime'
             : isToday
@@ -396,6 +408,8 @@ export default function Calendar() {
   const monthNav = (delta: number) => {
     const nd = new Date(y, m - 1 + delta, 1)
     setSel(nd.getMonth() === TODAY.getMonth() && nd.getFullYear() === TODAY.getFullYear() ? TODAY : nd)
+    setExpandedDates([])
+    setShowAllDates(false)
   }
 
   return (
@@ -409,59 +423,61 @@ export default function Calendar() {
         </span>
       </div>
 
-      {/* 지역범위 4단 (F3/F6) */}
-      <div className="flex gap-2 overflow-x-auto pb-0.5">
-        {SCOPES.map((s) => (
-          <FilterChip
-            key={s.value}
-            selected={!region && scope === s.value}
-            onClick={() => patchParams({ scope: s.value, region: null })}
-            className="shrink-0"
-          >
-            {s.label}
-          </FilterChip>
-        ))}
-        {region && (
-          <FilterChip selected onClick={() => patchParams({ region: null })} className="shrink-0">
-            {region} ✕
-          </FilterChip>
-        )}
-      </div>
-
-      {/* 일정 유형 퀵 칩 (W4) + 필터 버튼 (F3/F6) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-        {QUICK_TYPE_CHIPS.map((t) => (
-          <FilterChip
-            key={t.label}
-            selected={t.keys.length === typeGroups.length && t.keys.every((k) => typeGroups.includes(k))}
-            onClick={() => patchParams({ types: t.keys.join(',') || null })}
-            className="shrink-0"
-          >
-            {t.label}
-          </FilterChip>
-        ))}
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          className={cx(
-            'ml-auto flex shrink-0 items-center gap-1.5 rounded-btn border px-3 py-1.5 text-xs font-bold transition',
-            typeGroups.length > 0 ? 'border-lime/40 bg-lime-tint text-lime' : 'border-line-input bg-surface-2 text-muted',
+      <div className="sticky top-0 z-20 -mx-[18px] flex flex-col gap-2 bg-bg/95 px-[18px] py-2 backdrop-blur-md lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        {/* 지역범위 4단 (F3/F6) */}
+        <div className="flex gap-2 overflow-x-auto pb-0.5">
+          {SCOPES.map((s) => (
+            <FilterChip
+              key={s.value}
+              selected={!region && scope === s.value}
+              onClick={() => patchParams({ scope: s.value, region: null })}
+              className="shrink-0"
+            >
+              {s.label}
+            </FilterChip>
+          ))}
+          {region && (
+            <FilterChip selected onClick={() => patchParams({ region: null })} className="shrink-0">
+              {region} ✕
+            </FilterChip>
           )}
-        >
-          <SlidersHorizontal size={13} strokeWidth={2} />
-          필터
-        </button>
+        </div>
+
+        {/* 일정 유형 퀵 칩 (W4) + 필터 버튼 (F3/F6) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          {QUICK_TYPE_CHIPS.map((t) => (
+            <FilterChip
+              key={t.label}
+              selected={t.keys.length === typeGroups.length && t.keys.every((k) => typeGroups.includes(k))}
+              onClick={() => patchParams({ types: t.keys.join(',') || null })}
+              className="shrink-0"
+            >
+              {t.label}
+            </FilterChip>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className={cx(
+              'ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-btn border px-3 text-xs font-bold transition lg:h-auto lg:py-1.5',
+              typeGroups.length > 0 ? 'border-lime/40 bg-lime-tint text-lime' : 'border-line-input bg-surface-2 text-muted',
+            )}
+          >
+            <SlidersHorizontal size={13} strokeWidth={2} />
+            필터
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[1fr_400px] lg:items-start lg:gap-7">
         {/* 월 그리드 (웹) / 주간 스트립 (앱) */}
-        <div className="rounded-card border border-line-card bg-surface p-4">
+        <div className="rounded-card border border-line-card bg-surface p-4 lg:p-5">
           <div className="mb-3.5 flex items-center justify-between">
             <button
               type="button"
               onClick={() => monthNav(-1)}
               aria-label="이전 달"
-              className="flex h-[30px] w-[30px] items-center justify-center rounded-btn bg-surface-2 text-muted transition hover:bg-surface-3"
+              className="flex h-11 w-11 items-center justify-center rounded-btn bg-surface-2 text-muted transition hover:bg-surface-3 lg:h-[30px] lg:w-[30px]"
             >
               <ChevronLeft size={15} strokeWidth={2} />
             </button>
@@ -472,7 +488,7 @@ export default function Calendar() {
               type="button"
               onClick={() => monthNav(1)}
               aria-label="다음 달"
-              className="flex h-[30px] w-[30px] items-center justify-center rounded-btn bg-surface-2 text-muted transition hover:bg-surface-3"
+              className="flex h-11 w-11 items-center justify-center rounded-btn bg-surface-2 text-muted transition hover:bg-surface-3 lg:h-[30px] lg:w-[30px]"
             >
               <ChevronRight size={15} strokeWidth={2} />
             </button>
@@ -492,15 +508,29 @@ export default function Calendar() {
             ))}
           </div>
 
-          {/* 주간 스트립 (M5, lg 미만) */}
-          <div className="grid grid-cols-7 gap-[7px] lg:hidden">
+          {/* 주간 스트립 / 펼친 월 그리드 (M5, lg 미만) */}
+          <div className={cx('grid-cols-7 gap-[7px] lg:hidden', mobileMonthExpanded ? 'hidden' : 'grid')}>
             {Array.from({ length: 7 }).map((_, i) => dayCell(addDays(weekStart, i), true))}
           </div>
+          <div className={cx('grid-cols-7 gap-0.5 lg:hidden', mobileMonthExpanded ? 'grid' : 'hidden')}>
+            {Array.from({ length: offset }).map((_, i) => (
+              <div key={`mb${i}`} className="h-[64px]" />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, i) => dayCell(new Date(y, m - 1, i + 1), true))}
+          </div>
+          <button
+            type="button"
+            aria-expanded={mobileMonthExpanded}
+            onClick={() => setMobileMonthExpanded((expanded) => !expanded)}
+            className="mt-3 h-11 w-full rounded-inner border border-line-input bg-surface-2 text-xs font-bold text-muted lg:hidden"
+          >
+            {mobileMonthExpanded ? '주간 보기' : '월 전체 보기'}
+          </button>
 
           {/* 월 그리드 (W4, lg 이상) */}
           <div className="hidden grid-cols-7 gap-0.5 lg:grid">
             {Array.from({ length: offset }).map((_, i) => (
-              <div key={`b${i}`} className="h-[64px]" />
+              <div key={`b${i}`} className="h-[80px]" />
             ))}
             {Array.from({ length: daysInMonth }).map((_, i) => dayCell(new Date(y, m - 1, i + 1), false))}
           </div>
@@ -542,21 +572,47 @@ export default function Calendar() {
               }
             />
           )}
-          {groups.map((g) => (
-            <div key={g.date} className="flex flex-col gap-2.5">
-              <div className="flex items-center gap-2 px-0.5">
-                <span className={cx('text-sm font-bold', dateDividerColor(g.date))}>{dateDividerText(g.date)}</span>
-                <span className="h-px flex-1 bg-line" />
+          {groups.map((g, groupIndex) => {
+            const expanded = expandedDates.includes(g.date)
+            const hiddenDate = groupIndex >= MOBILE_VISIBLE_DATES && !showAllDates
+            return (
+              <div key={g.date} className={cx('flex flex-col gap-2.5', hiddenDate && 'hidden lg:flex')}>
+                <div className="flex items-center gap-2 px-0.5">
+                  <span className={cx('text-sm font-bold', dateDividerColor(g.date))}>{dateDividerText(g.date)}</span>
+                  <span className="h-px flex-1 bg-line" />
+                  <span className="font-mono text-[11px] text-faint">{g.items.length}건</span>
+                </div>
+                <ul className="flex flex-col gap-2.5">
+                  {g.items.map((c, itemIndex) => (
+                    <li
+                      key={c.eventId}
+                      className={cx(itemIndex >= MOBILE_VISIBLE_ITEMS_PER_DATE && !expanded && 'hidden lg:block')}
+                    >
+                      <EventCard c={c} />
+                    </li>
+                  ))}
+                </ul>
+                {g.items.length > MOBILE_VISIBLE_ITEMS_PER_DATE && (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedDates((dates) => expanded ? dates.filter((d) => d !== g.date) : [...dates, g.date])}
+                    className="h-11 rounded-inner border border-dashed border-line-input text-xs font-bold text-muted lg:hidden"
+                  >
+                    {expanded ? '이 날짜 일정 접기' : `${g.items.length - MOBILE_VISIBLE_ITEMS_PER_DATE}개 더 보기`}
+                  </button>
+                )}
               </div>
-              <ul className="flex flex-col gap-2.5">
-                {g.items.map((c) => (
-                  <li key={c.eventId}>
-                    <EventCard c={c} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+            )
+          })}
+          {groups.length > MOBILE_VISIBLE_DATES && (
+            <button
+              type="button"
+              onClick={() => setShowAllDates((show) => !show)}
+              className="h-11 rounded-inner border border-line-input bg-surface-2 text-xs font-bold text-muted lg:hidden"
+            >
+              {showAllDates ? '다가오는 일정 접기' : `남은 ${groups.length - MOBILE_VISIBLE_DATES}일 일정 보기`}
+            </button>
+          )}
         </div>
       </div>
 

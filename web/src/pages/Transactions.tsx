@@ -266,8 +266,8 @@ export default function Transactions() {
     <div className="flex flex-col gap-4">
       <h1 className="text-[22px] font-extrabold tracking-tight">실거래</h1>
 
-      {/* RG5/RG6 지역 선택 + 유형 퀵칩 + 필터 버튼 */}
-      <div className="flex items-center gap-2">
+      {/* RG5/RG6 지역 선택 + 유형 퀵칩 + 필터 버튼 — 긴 목록에서도 모바일 상단에 유지 */}
+      <div className="sticky top-0 z-20 -mx-[18px] flex items-center gap-2 bg-bg/95 px-[18px] py-2 backdrop-blur-md lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
         <div className="flex flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none]">
           <TxRegionSelector
             filters={filters}
@@ -291,7 +291,7 @@ export default function Transactions() {
         <button
           type="button"
           onClick={() => setFilterOpen(true)}
-          className="flex h-10 shrink-0 items-center gap-1.5 rounded-btn border border-line-input bg-surface-2 px-3.5 text-[13px] font-bold text-ink transition hover:bg-surface-3"
+          className="flex h-11 shrink-0 items-center gap-1.5 rounded-btn border border-line-input bg-surface-2 px-3.5 text-[13px] font-bold text-ink transition hover:bg-surface-3 lg:h-10"
         >
           <SlidersHorizontal size={15} strokeWidth={2} />
           필터
@@ -520,7 +520,7 @@ function TxRegionSelector({
         aria-expanded={open}
         onClick={openPicker}
         className={cx(
-          'flex h-10 shrink-0 items-center gap-1.5 rounded-btn border px-3.5 text-[13px] font-bold transition',
+          'flex h-11 shrink-0 items-center gap-1.5 rounded-btn border px-3.5 text-[13px] font-bold transition lg:h-10',
           open
             ? 'border-lime/50 bg-surface-2 text-lime'
             : 'border-line-input bg-surface-2 text-ink hover:bg-surface-3',
@@ -869,12 +869,11 @@ function TxRow({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-ink">
             {t.complexName ?? '(단지 미상)'}
-            {t.buildYear != null && <span className="font-normal text-faint"> · {t.buildYear}년</span>}
+            {t.areaM2 != null && ` ${Math.round(t.areaM2)}㎡`}
+            {t.floor != null && ` ${t.floor}층`}
           </p>
           <p className="mt-0.5 truncate text-xs text-faint">
             {addressLabel(sidoName, t.regionName, t.dong)}
-            {t.areaM2 != null && ` · ${t.areaM2}㎡`}
-            {t.floor != null && ` · ${t.floor}층`}
             {contract && ` · 계약 ${contract}`}
           </p>
           <p className="mt-1 font-mono text-[11px] font-semibold text-lime">{relativeSeen(t.firstSeenAt)}</p>
@@ -999,6 +998,7 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
   // 결과 미리보기 (F2/F5 푸터 「거래 N건 보기」)
   const preview = useRecentTransactions(toParams(d))
   const monthly = d.tradeType === 'MONTHLY'
+  const depositBased = monthly || d.tradeType === 'JEONSE'
 
   const priceFull = d.eokMin <= 0 && d.eokMax >= 50
   const priceReadout = priceFull ? '전체 금액' : `${d.eokMin > 0 ? fmtEok(d.eokMin) : ''}~${d.eokMax < 50 ? fmtEok(d.eokMax) : ''}억`
@@ -1035,7 +1035,7 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
         </FilterSection>
 
         {/* 거래금액 (월세 선택 시 보증금) */}
-        <FilterSection label={monthly ? '보증금' : '거래금액'} readout={priceReadout}>
+        <FilterSection label={depositBased ? '보증금' : '거래금액'} readout={priceReadout}>
           <RangeSlider
             min={0}
             max={50}
@@ -1069,7 +1069,6 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
               suffix="억"
             />
           </div>
-          {!monthly && <p className="mt-1.5 text-[11px] text-faint">전세는 보증금 기준</p>}
         </FilterSection>
 
         {/* 월세 (F8/F11 — 월세 선택 시에만) */}

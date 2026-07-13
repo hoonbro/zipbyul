@@ -47,13 +47,20 @@ public class WatchService {
                 .orElse(null);
 
         long announcementCount = jdbcClient.sql(
-                "SELECT count(*) FROM housing_announcements WHERE gu_name = :gu AND apply_end >= :today")
+                """
+                SELECT count(*) FROM housing_announcements ha
+                WHERE ha.is_displayable AND ha.apply_end >= :today
+                  AND (ha.gu_name=:gu OR EXISTS (SELECT 1 FROM announcement_region ar
+                       WHERE ar.announcement_id=ha.id AND ar.gu_name=:gu))
+                """)
                 .param("gu", guName).param("today", today)
                 .query(Long.class).single();
 
         long deadlineCount = jdbcClient.sql("""
                 SELECT count(*) FROM housing_announcements
-                WHERE gu_name = :gu AND apply_end BETWEEN :today AND :until
+                WHERE is_displayable AND apply_end BETWEEN :today AND :until
+                  AND (gu_name=:gu OR EXISTS (SELECT 1 FROM announcement_region ar
+                       WHERE ar.announcement_id=housing_announcements.id AND ar.gu_name=:gu))
                 """)
                 .param("gu", guName).param("today", today)
                 .param("until", today.plusDays(DEADLINE_WINDOW_DAYS))
@@ -110,7 +117,7 @@ public class WatchService {
 
         long openAnnouncementCount = jdbcClient.sql("""
                 SELECT count(*) FROM housing_announcements
-                WHERE complex_norm = :norm AND apply_end >= :today
+                WHERE is_displayable AND complex_norm = :norm AND apply_end >= :today
                 """)
                 .param("norm", w.complexNorm()).param("today", today)
                 .query(Long.class).single();

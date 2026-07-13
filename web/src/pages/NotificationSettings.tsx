@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import PushSetup from '../components/PushSetup'
+import { NotificationInbox } from './Notifications'
 import { Button, Checkbox, cx, Skeleton, Toggle } from '../components/ui'
 import { ALERT_LEVELS } from '../lib/constants'
 import {
@@ -25,7 +26,7 @@ export default function NotificationSettings() {
   const prefs = usePreferences()
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight">설정</h1>
         <p className="mt-1 font-mono text-[11px] text-faint">
@@ -33,16 +34,24 @@ export default function NotificationSettings() {
         </p>
       </div>
 
-      {prefs.data ? (
-        <SettingsForm prefs={prefs.data} />
-      ) : (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-36 rounded-card" />
-          <Skeleton className="h-64 rounded-card" />
-        </div>
-      )}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-7">
+        <div className="flex min-w-0 flex-col gap-6">
+          {prefs.data ? (
+            <SettingsForm prefs={prefs.data} />
+          ) : (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-36 rounded-card" />
+              <Skeleton className="h-64 rounded-card" />
+            </div>
+          )}
 
-      <DangerZone />
+          <DangerZone />
+        </div>
+
+        <aside className="hidden min-w-0 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:pr-1">
+          <NotificationInbox embedded />
+        </aside>
+      </div>
     </div>
   )
 }
@@ -191,35 +200,6 @@ function SettingsForm({ prefs }: { prefs: Preferences }) {
 
   return (
     <>
-      {/* 관심 설정 */}
-      <section>
-        <p className="mb-2 text-[11px] font-bold text-muted">관심 설정</p>
-        <div className="overflow-hidden rounded-card border border-line-card bg-surface">
-          <Row to="/watch?mode=edit">
-            <span className="text-[15px] font-bold">관심지역</span>
-            <span className="flex items-center gap-1.5 text-faint">
-              <span className="font-mono text-sm text-muted">{prefs.watchRegions.length}개</span>
-              <span>›</span>
-            </span>
-          </Row>
-          <Row to="/watch?mode=edit">
-            <span className="text-[15px] font-bold">관심단지</span>
-            <span className="text-faint">›</span>
-          </Row>
-          <Row to="/watch?mode=edit">
-            <span className="text-[15px] font-bold">관심유형</span>
-            <span className="flex items-center gap-1.5 text-faint">
-              <span className="font-mono text-sm text-muted">{prefs.interestTypes.length}개</span>
-              <span>›</span>
-            </span>
-          </Row>
-          <Row to="/notifications" last>
-            <span className="text-[15px] font-bold">알림함</span>
-            <span className="text-faint">›</span>
-          </Row>
-        </div>
-      </section>
-
       {/* 알림 강도 5종 */}
       <section>
         <h2 className="mb-3 text-base font-extrabold tracking-tight">알림 강도</h2>
@@ -251,6 +231,35 @@ function SettingsForm({ prefs }: { prefs: Preferences }) {
               </button>
             )
           })}
+        </div>
+      </section>
+
+      {/* 관심 설정 */}
+      <section>
+        <p className="mb-2 text-[11px] font-bold text-muted">관심 설정</p>
+        <div className="overflow-hidden rounded-card border border-line-card bg-surface">
+          <Row to="/watch?mode=edit">
+            <span className="text-[15px] font-bold">관심지역</span>
+            <span className="flex items-center gap-1.5 text-faint">
+              <span className="font-mono text-sm text-muted">{prefs.watchRegions.length}개</span>
+              <span>›</span>
+            </span>
+          </Row>
+          <Row to="/watch?mode=edit">
+            <span className="text-[15px] font-bold">관심단지</span>
+            <span className="text-faint">›</span>
+          </Row>
+          <Row to="/watch?mode=edit">
+            <span className="text-[15px] font-bold">관심유형</span>
+            <span className="flex items-center gap-1.5 text-faint">
+              <span className="font-mono text-sm text-muted">{prefs.interestTypes.length}개</span>
+              <span>›</span>
+            </span>
+          </Row>
+          <Row to="/notifications" last>
+            <span className="text-[15px] font-bold">알림함</span>
+            <span className="text-faint">›</span>
+          </Row>
         </div>
       </section>
 

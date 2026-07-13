@@ -14,6 +14,7 @@ import {
   SheetShell,
   Skeleton,
   TagBadge,
+  Toggle,
 } from '../components/ui'
 import { ANNOUNCEMENT_SUPPLY_FILTERS, SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncements, useRegionGroups, type AnnouncementParams, type RegionScope } from '../lib/hooks'
@@ -26,6 +27,8 @@ const SCOPES: { value: RegionScope; label: string }[] = [
   { value: 'GYEONGGI', label: '경기' },
   { value: 'ALL', label: '전체' },
 ]
+
+const QUICK_SUPPLY_TYPES = ['PRIVATE_SALE', 'UNRANKED', 'HAPPY_HOUSE', 'PURCHASE_RENTAL', 'OFFICETEL'] as const
 
 const MARGIN_GRADES = [
   { value: 'HIGH', label: '높음', on: 'border-up/45 bg-up/10 text-up' },
@@ -208,7 +211,7 @@ function AnnouncementFilterSheet({ initial, scope, onApply, onClose }: {
           </div>
         </FilterSection>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5">
           <FilterSection label="접수 상태">
             <div className="flex gap-1.5">
               {(['OPEN', 'UPCOMING', 'CLOSED'] as const).map((s) => (
@@ -263,11 +266,16 @@ export default function Announcements() {
   const [sheetOpen, setSheetOpen] = useState(false)
 
   const csv = (key: string): string[] => searchParams.get(key)?.split(',').filter(Boolean) ?? []
+  const statusParam = searchParams.get('status')
   const filters: AnnFilters = {
     regions: csv('regions'),
     supplyTypes: csv('supplyTypes'),
     marginGrades: csv('marginGrades'),
-    status: (searchParams.get('status') as AnnFilters['status']) ?? '',
+    status: statusParam == null
+      ? 'OPEN'
+      : statusParam === 'ALL'
+        ? ''
+        : statusParam as AnnFilters['status'],
     deadlineWithin: searchParams.get('deadlineWithin') ? Number(searchParams.get('deadlineWithin')) : null,
   }
   const scope = (searchParams.get('scope') as RegionScope) || (filters.regions.length > 0 ? undefined : 'WATCH')
@@ -294,7 +302,7 @@ export default function Announcements() {
       regions: f.regions.join(',') || null,
       supplyTypes: f.supplyTypes.join(',') || null,
       marginGrades: f.marginGrades.join(',') || null,
-      status: f.status || null,
+      status: f.status || 'ALL',
       deadlineWithin: f.deadlineWithin != null ? String(f.deadlineWithin) : null,
     })
     setSheetOpen(false)
@@ -314,7 +322,9 @@ export default function Announcements() {
       label: `마진 ${MARGIN_GRADES.find((m) => m.value === g)?.label ?? g}`,
       remove: () => patchParams({ marginGrades: filters.marginGrades.filter((x) => x !== g).join(',') || null }),
     })),
-    ...(filters.status ? [{ label: STATUS_LABELS[filters.status], remove: () => patchParams({ status: null }) }] : []),
+    ...(filters.status && filters.status !== 'OPEN'
+      ? [{ label: STATUS_LABELS[filters.status], remove: () => patchParams({ status: 'ALL' }) }]
+      : []),
     ...(filters.deadlineWithin != null
       ? [{ label: `D-${filters.deadlineWithin} 이내`, remove: () => patchParams({ deadlineWithin: null }) }]
       : []),
@@ -339,34 +349,69 @@ export default function Announcements() {
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-[22px] font-extrabold tracking-tight">공고</h1>
-        <span className="rounded-btn bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-lime">
-          {activeRegionLabel}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="hidden rounded-btn bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-lime sm:inline-flex">
+            {activeRegionLabel}
+          </span>
+          <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-muted lg:min-h-0">
+            접수중만
+            <Toggle
+              checked={filters.status === 'OPEN'}
+              onChange={(checked) => patchParams({ status: checked ? 'OPEN' : 'ALL' })}
+              aria-label="접수중인 공고만 보기"
+            />
+          </label>
+        </div>
       </div>
 
-      {/* 지역범위 4단 + 필터 버튼 */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-        {SCOPES.map((s) => (
+      {/* 지역범위 + 공급유형 퀵필터 — 긴 목록에서도 모바일 상단에 유지 */}
+      <div className="sticky top-0 z-20 -mx-[18px] flex flex-col gap-2 bg-bg/95 px-[18px] py-2 backdrop-blur-md lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        <div className="flex items-center gap-2 overflow-x-auto">
+          {SCOPES.map((s) => (
+            <FilterChip
+              key={s.value}
+              selected={filters.regions.length === 0 && scope === s.value}
+              onClick={() => patchParams({ scope: s.value, regions: null })}
+              className="shrink-0"
+            >
+              {s.label}
+            </FilterChip>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className={cx(
+              'ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-btn border px-3 text-xs font-bold transition lg:h-auto lg:py-1.5',
+              activeChips.length > 0 ? 'border-lime/40 bg-lime-tint text-lime' : 'border-line-input bg-surface-2 text-muted',
+            )}
+          >
+            <SlidersHorizontal size={13} strokeWidth={2} />
+            필터{activeChips.length > 0 && <span className="font-mono">{activeChips.length}</span>}
+          </button>
+        </div>
+        <div className="flex gap-2 overflow-x-auto">
           <FilterChip
-            key={s.value}
-            selected={filters.regions.length === 0 && scope === s.value}
-            onClick={() => patchParams({ scope: s.value, regions: null })}
+            selected={filters.supplyTypes.length === 0}
+            onClick={() => patchParams({ supplyTypes: null })}
             className="shrink-0"
           >
-            {s.label}
+            전체
           </FilterChip>
-        ))}
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          className={cx(
-            'ml-auto flex shrink-0 items-center gap-1.5 rounded-btn border px-3 py-1.5 text-xs font-bold transition',
-            activeChips.length > 0 ? 'border-lime/40 bg-lime-tint text-lime' : 'border-line-input bg-surface-2 text-muted',
-          )}
-        >
-          <SlidersHorizontal size={13} strokeWidth={2} />
-          필터{activeChips.length > 0 && <span className="font-mono">{activeChips.length}</span>}
-        </button>
+          {QUICK_SUPPLY_TYPES.map((supplyType) => (
+            <FilterChip
+              key={supplyType}
+              selected={filters.supplyTypes.length === 1 && filters.supplyTypes[0] === supplyType}
+              onClick={() => patchParams({
+                supplyTypes: filters.supplyTypes.length === 1 && filters.supplyTypes[0] === supplyType
+                  ? null
+                  : supplyType,
+              })}
+              className="shrink-0"
+            >
+              {SUPPLY_TYPE_LABELS[supplyType]}
+            </FilterChip>
+          ))}
+        </div>
       </div>
 
       {/* 활성 필터 칩 (E1과 동일 패턴 — 개별 ✕ 제거) */}
@@ -406,7 +451,7 @@ export default function Announcements() {
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               {filters.status === 'OPEN' && (
-                <Button variant="secondary" onClick={() => patchParams({ status: null })}>
+                <Button variant="secondary" onClick={() => patchParams({ status: 'ALL' })}>
                   접수 예정 포함
                 </Button>
               )}
@@ -491,32 +536,34 @@ export default function Announcements() {
                 <li key={a.id}>
                   <Link
                     to={`/announcements/${a.id}`}
-                    className={`block rounded-card border bg-surface p-[15px] transition active:bg-surface-2 ${
-                      closing ? 'border-warn/30' : 'border-line-card'
-                    }`}
+                    className={cx(
+                      'flex min-h-[84px] items-center gap-3 rounded-card border bg-surface px-4 py-3 transition active:bg-surface-2',
+                      closing ? 'border-warn/30' : 'border-line-card',
+                    )}
                   >
-                    <div className="mb-1.5 flex items-center gap-2">
+                    <div className="flex w-[62px] shrink-0 flex-col items-start gap-1">
                       <TagBadge color="var(--color-muted)">
                         {SUPPLY_TYPE_LABELS[a.supplyType ?? ''] ?? a.supplyType ?? '기타'}
                       </TagBadge>
-                      <span className="ml-auto"><DeadlineLabel d={d} /></span>
-                    </div>
-                    <p className="truncate text-[15px] font-extrabold text-ink">{a.title ?? '(제목 없음)'}</p>
-                    <p className="mt-1 text-[11px] text-faint">
-                      {[a.regionName, `접수 ${md(a.applyStart)}–${md(a.applyEnd)}`, a.sourceName]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    <div className="mt-2 flex items-center gap-2">
                       <MarginBadge grade={a.marginGrade} fallbackLabel={marginFallback(a.supplyType)} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-extrabold text-ink">{a.title ?? '(제목 없음)'}</p>
+                      <p className="mt-1 truncate text-[11px] text-faint">
+                        {[a.regionName, `접수 ${md(a.applyStart)}–${md(a.applyEnd)}`, a.sourceName]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
                       {a.marginHouseType && a.marginManwon != null && (
-                        <span
-                          className={`font-mono text-xs font-bold ${a.marginManwon >= 0 ? 'text-up' : 'text-down'}`}
+                        <p
+                          className={`mt-1 font-mono text-[11px] font-bold ${a.marginManwon >= 0 ? 'text-up' : 'text-down'}`}
                         >
                           {shortHouseType(a.marginHouseType)} {marginAmount(a.marginManwon)}
-                        </span>
+                        </p>
                       )}
                     </div>
+                    <span className="shrink-0"><DeadlineLabel d={d} /></span>
+                    <span className="shrink-0 text-faint">›</span>
                   </Link>
                 </li>
               )

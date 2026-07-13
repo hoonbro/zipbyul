@@ -30,6 +30,10 @@ public class AnnouncementController {
             @RequestHeader(name = "X-Anonymous-Id", required = false) UUID anonymousId,
             @RequestParam(required = false) String supplyType,
             @RequestParam(required = false) List<String> supplyTypes,
+            @RequestParam(required = false) String providerCode,
+            @RequestParam(required = false) String presentationType,
+            @RequestParam(required = false) String recruitmentType,
+            @RequestParam(required = false) List<String> targetGroups,
             @RequestParam(required = false) List<String> marginGrades,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Integer deadlineWithin,
@@ -39,6 +43,7 @@ public class AnnouncementController {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         return service.list(new AnnouncementFilter(
                 region, regions, RegionScope.parse(scope), supplyType, supplyTypes,
+                providerCode, presentationType, recruitmentType, targetGroups,
                 marginGrades, AnnouncementStatus.parse(status), deadlineWithin),
                 anonymousId, boundedPage, boundedSize);
     }

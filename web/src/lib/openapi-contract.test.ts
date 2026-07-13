@@ -86,6 +86,7 @@ describe('OpenAPI contract smoke checks', () => {
       'buildYear: { type: [integer, \'null\'] }',
       'registeredAt: { type: [string, \'null\'], format: date }',
       'monthlyRentManwon: { type: [integer, \'null\'], format: int64 }',
+      'prevMonthlyRentManwon: { type: [integer, \'null\'], format: int64',
       'ComplexDetail:',
       'ComplexSummaryItem:',
       'txAlertEnabled: { type: boolean }',

@@ -33,11 +33,12 @@ public class TransactionService {
                    t.first_seen_at, sr.name AS source_name,
                    t.build_year, t.registered_at, t.building_dong, t.dealing_type,
                    t.jibun, t.land_area_m2, t.monthly_rent_manwon,
-                   prev.price_manwon AS prev_price_manwon
+                   prev.price_manwon AS prev_price_manwon,
+                   prev.monthly_rent_manwon AS prev_monthly_rent_manwon
             FROM real_estate_transactions t
             JOIN source_registry sr ON sr.source_code = t.source_code
             LEFT JOIN LATERAL (
-                SELECT p.price_manwon
+                SELECT p.price_manwon, p.monthly_rent_manwon
                 FROM real_estate_transactions p
                 WHERE t.complex_name IS NOT NULL AND t.price_manwon IS NOT NULL
                   AND p.gu_name = t.gu_name
@@ -236,6 +237,8 @@ public class TransactionService {
         boolean monthlyRentNull = rs.wasNull();
         long prevPrice = rs.getLong("prev_price_manwon");
         boolean prevPriceNull = rs.wasNull();
+        long prevMonthlyRent = rs.getLong("prev_monthly_rent_manwon");
+        boolean prevMonthlyRentNull = rs.wasNull();
         return new Item(
                 rs.getLong("id"),
                 rs.getString("gu_name"),
@@ -257,7 +260,8 @@ public class TransactionService {
                 rs.getString("jibun"),
                 rs.getBigDecimal("land_area_m2"),
                 monthlyRentNull ? null : monthlyRent,
-                prevPriceNull ? null : prevPrice);
+                prevPriceNull ? null : prevPrice,
+                prevMonthlyRentNull ? null : prevMonthlyRent);
     }
 
     private Region resolveBjd(String bjdCode) {

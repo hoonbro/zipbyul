@@ -33,7 +33,10 @@ export function DelayBanner({ severity = 'warn', title, description, actionLabel
         <button
           type="button"
           onClick={onAction}
-          className={cx('shrink-0 text-xs font-bold', danger ? 'text-down' : 'text-warn')}
+          className={cx(
+            'flex min-h-11 shrink-0 items-center rounded-btn px-2 text-xs font-bold lg:min-h-0 lg:px-0',
+            danger ? 'text-down' : 'text-warn',
+          )}
         >
           {actionLabel}
         </button>

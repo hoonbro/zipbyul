@@ -11,7 +11,7 @@ const SOON_ITEMS = [
 /** 뉴스 플레이스홀더 — 실제 구현은 Phase E(백엔드 P2 뉴스 파이프라인 선행). */
 export default function News() {
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div className="flex items-center gap-2">
         <h1 className="text-[22px] font-extrabold tracking-tight">뉴스</h1>
         <TagBadge color="var(--color-chart-2)">개발 예정</TagBadge>

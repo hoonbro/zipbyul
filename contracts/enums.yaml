@@ -31,10 +31,10 @@ supply_type:      # 공급유형
   - { code: UNRANKED,        label: 무순위·잔여세대 }
   - { code: OFFICETEL,       label: 오피스텔·도시형생활주택 }
   - { code: PUBLIC_SALE,     label: 공공분양 }
-  - { code: HAPPY_HOUSE,     label: LH 행복주택 }
-  - { code: NATIONAL_RENTAL, label: LH 국민임대 }
-  - { code: PURCHASE_RENTAL, label: LH 매입임대 }
-  - { code: JEONSE_RENTAL,   label: LH 전세임대 }
+  - { code: HAPPY_HOUSE,     label: 행복주택 }
+  - { code: NATIONAL_RENTAL, label: 국민임대 }
+  - { code: PURCHASE_RENTAL, label: 매입임대 }
+  - { code: JEONSE_RENTAL,   label: 전세임대 }
   - { code: YOUTH_SAFE_HOUSE, label: 청년안심주택 }   # SH, 운영자 수동 입력
   - { code: LONG_TERM_JEONSE, label: 장기전세 }       # SH, 운영자 수동 입력
 
@@ -66,3 +66,7 @@ notification_status:    [SENT, FAILED, SKIPPED, DEDUPED]
 notification_channel:   [PUSH, IN_APP, DIGEST]
 
 timezone: Asia/Seoul   # 저장 timestamptz, 표시/D-day/방해금지/요약 계산은 KST
+
+presentation_type: [SALE, COMPLEX_RENTAL, SCATTERED_RENTAL]
+recruitment_type: [NEW, WAITLIST, ADDITIONAL, ROLLING]
+rental_target_group: [YOUTH, NEWLYWED, SENIOR, MULTI_CHILD, HOUSING_BENEFIT]

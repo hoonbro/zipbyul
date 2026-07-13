@@ -152,6 +152,7 @@ export interface RecentTransaction {
   landAreaM2: number | null
   monthlyRentManwon: number | null
   prevPriceManwon: number | null
+  prevMonthlyRentManwon: number | null
 }
 
 export interface FeedHome {

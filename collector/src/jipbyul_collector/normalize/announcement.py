@@ -83,8 +83,15 @@ def upsert_announcement(
                  %s, %s, %s)
             ON CONFLICT (dedup_hash) DO UPDATE
                 SET title        = EXCLUDED.title,
+                    supply_type  = EXCLUDED.supply_type,
+                    gu_name      = EXCLUDED.gu_name,
+                    bjd_code     = EXCLUDED.bjd_code,
                     apply_start  = EXCLUDED.apply_start,
                     apply_end    = EXCLUDED.apply_end,
+                    winner_announce_date = EXCLUDED.winner_announce_date,
+                    contract_date = EXCLUDED.contract_date,
+                    source_url   = EXCLUDED.source_url,
+                    summary_json = EXCLUDED.summary_json,
                     price_cap_yn = EXCLUDED.price_cap_yn,
                     dong_name    = EXCLUDED.dong_name,
                     complex_norm = EXCLUDED.complex_norm,

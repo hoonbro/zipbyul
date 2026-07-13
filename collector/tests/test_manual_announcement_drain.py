@@ -50,6 +50,10 @@ def _patch_normalize(monkeypatch, conn, upsert_announcement):
     monkeypatch.setattr(
         "jipbyul_collector.normalize.announcement_unit.upsert_units", lambda *a: None
     )
+    monkeypatch.setattr(
+        "jipbyul_collector.normalize.announcement_detail.replace_announcement_detail",
+        lambda *a, **kw: None,
+    )
 
 
 def _sql_text(conn):

@@ -21,14 +21,14 @@ public enum RegionScope {
     /**
      * gu_name 컬럼(별칭 포함)에 대한 SQL 조건. 파라미터 바인딩은 호출부 책임:
      * SEOUL/GYEONGGI → :scopeSido, WATCH → :scopeAnonId.
-     * gu_name IS NULL(전국 정책 이벤트·LH 시도 단위 공고 등 지역 미상)은 어떤 범위에서도
-     * 제외하지 않는다 — 마감 공고 누락이 과노출보다 나쁘다.
+     * 고정 시/도 범위는 지역이 확인된 항목만 포함한다. 지역 미상 항목은 ALL과 WATCH에서만
+     * 유지해 서울·경기 선택 시 다른 지역 공고가 섞이지 않게 한다.
      */
     public String condition(String guNameColumn) {
         return switch (this) {
             case ALL -> "";
-            case SEOUL, GYEONGGI -> " AND (" + guNameColumn + " IS NULL OR " + guNameColumn
-                    + " IN (SELECT gu_name FROM region_code WHERE sido_code = :scopeSido AND dong_name IS NULL))";
+            case SEOUL, GYEONGGI -> " AND " + guNameColumn
+                    + " IN (SELECT gu_name FROM region_code WHERE sido_code = :scopeSido AND dong_name IS NULL)";
             case WATCH -> " AND (" + guNameColumn + " IS NULL OR " + guNameColumn
                     + " IN (SELECT gu_name FROM user_watch_regions WHERE anonymous_id = :scopeAnonId))";
         };

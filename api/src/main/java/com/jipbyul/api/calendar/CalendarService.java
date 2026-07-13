@@ -54,12 +54,14 @@ public class CalendarService {
                        ON ci.ref_type = 'POLICY' AND pe.id = ci.ref_id
                 LEFT JOIN source_registry sr ON sr.source_code = COALESCE(ha.source_code, pe.source_code)
                 WHERE ci.event_date BETWEEN :from AND :to
+                  AND (ci.ref_type <> 'ANNOUNCEMENT' OR ha.is_displayable)
                 """);
         if (!eventTypes.isEmpty()) {
             sql.append(" AND ci.event_type IN (:eventTypes)");
         }
         if (hasRegion) {
-            sql.append(" AND ci.gu_name = :region");
+            sql.append(" AND (ci.gu_name = :region OR EXISTS (SELECT 1 FROM announcement_region ar "
+                    + "WHERE ar.announcement_id=ha.id AND ar.gu_name=:region))");
         }
         if (scope != null && scope != RegionScope.ALL) {
             sql.append(scope.condition("ci.gu_name"));

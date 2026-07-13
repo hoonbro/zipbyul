@@ -31,7 +31,11 @@ public class RegionService {
         List<Row> rows = jdbcClient.sql("""
                 SELECT rc.bjd_code, rc.gu_name, rc.sido_code, rc.sido_name,
                        (SELECT count(*) FROM housing_announcements ha
-                         WHERE ha.gu_name = rc.gu_name AND ha.apply_end >= :today) AS announcement_count,
+                         WHERE ha.is_displayable
+                           AND (ha.gu_name = rc.gu_name OR EXISTS (
+                             SELECT 1 FROM announcement_region ar
+                             WHERE ar.announcement_id=ha.id AND ar.gu_name=rc.gu_name))
+                           AND ha.apply_end >= :today) AS announcement_count,
                        (SELECT count(*) FROM real_estate_transactions t
                          WHERE t.gu_name = rc.gu_name AND t.first_seen_at >= :since) AS transaction_count
                 FROM region_code rc

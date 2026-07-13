@@ -134,7 +134,7 @@ public class ComplexService {
                 SELECT DISTINCT ON (complex_norm, gu_name)
                        complex_norm, gu_name, id, title, supply_type, apply_start, apply_end
                 FROM housing_announcements
-                WHERE complex_norm = ANY(:norms::varchar[]) AND apply_end >= :today
+                WHERE is_displayable AND complex_norm = ANY(:norms::varchar[]) AND apply_end >= :today
                 ORDER BY complex_norm, gu_name, apply_end
                 """)
                 .param("norms", norms)

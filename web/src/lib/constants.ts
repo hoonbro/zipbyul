@@ -32,8 +32,8 @@ export interface AlertLevelOption {
 }
 
 export const ALERT_LEVELS: AlertLevelOption[] = [
-  { code: 'ALL', label: '모든 알림', desc: '관심지역·유형 매칭 전체 즉시' },
   { code: 'IMPORTANT_ONLY', label: '중요 알림만', desc: '별 3개 이상만 즉시' },
+  { code: 'ALL', label: '모든 알림', desc: '관심지역·유형 매칭 전체 즉시' },
   { code: 'DEADLINE_ONLY', label: '마감 임박만', desc: 'D-3·D-1·당일 마감' },
   { code: 'REGION_ONLY', label: '관심지역만', desc: '관심지역 매칭 위주' },
   { code: 'DAILY_DIGEST_ONLY', label: '하루 요약만', desc: '즉시 없이 하루 1회' },
@@ -78,6 +78,7 @@ export const SUPPLY_TYPE_LABELS: Record<string, string> = {
 export const ANNOUNCEMENT_SUPPLY_FILTERS = [
   'PRIVATE_SALE',
   'UNRANKED',
+  'OFFICETEL',
   'PUBLIC_SALE',
   'HAPPY_HOUSE',
   'PURCHASE_RENTAL',

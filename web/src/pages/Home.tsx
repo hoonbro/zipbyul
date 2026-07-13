@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, RadioTower } from 'lucide-react'
+import { ComplexSearch } from '../components/ComplexSearch'
 import { SUPPLY_TYPE_LABELS, TRADE_TYPE_LABELS } from '../lib/constants'
 import { deltaLabel } from '../lib/delta'
-import { useFeedHome, useSourceStatus } from '../lib/hooks'
+import { useFeedHome, useSourceStatus, useWatchComplexes } from '../lib/hooks'
 import {
   ErrorState,
   LoadingSwitch,
@@ -13,7 +14,7 @@ import {
   StarRating,
   TagBadge,
 } from '../components/ui'
-import type { RecentTransaction, RegionSummaryItem, UrgentEvent } from '../lib/types'
+import type { ComplexSummaryItem, RecentTransaction, RegionSummaryItem, UrgentEvent } from '../lib/types'
 
 function formatMd(iso: string | null): string {
   if (!iso) return ''
@@ -152,7 +153,7 @@ function UrgentCard({ event, featured = false }: { event: UrgentEvent; featured?
   return (
     <Link
       to={event.refId ? `/announcements/${event.refId}` : '/calendar'}
-      className={`rounded-card border bg-surface p-4 transition hover:bg-surface-2 ${
+      className={`block rounded-card border bg-surface p-4 transition hover:bg-surface-2 ${
         featured ? 'border-warn/35' : 'border-line-card'
       }`}
     >
@@ -194,26 +195,26 @@ function EmptyUrgentCard() {
 
 function RegionCards({ regions }: { regions: RegionSummaryItem[] }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
+    <div className="grid grid-cols-3 gap-2.5 lg:grid-cols-1">
       {regions.map((r) => (
         <Link
           key={r.regionName}
           to="/watch"
-          className="rounded-card border border-line-card bg-surface px-4 py-3.5 transition hover:bg-surface-2"
+          className="min-w-0 rounded-card border border-line-card bg-surface px-3 py-3.5 transition hover:bg-surface-2 lg:px-4"
         >
           <p className="truncate text-sm font-extrabold text-ink">{r.regionName}</p>
-          <dl className="mt-2 grid grid-cols-3 gap-1 font-mono text-[11px]">
-            <div>
+          <dl className="mt-2 grid grid-cols-1 gap-1 font-mono text-[11px] lg:grid-cols-3">
+            <div className="flex items-center justify-between lg:block">
               <dt className="text-faint">공고</dt>
-              <dd className="mt-0.5 font-bold text-ink">{r.announcementCount}</dd>
+              <dd className="font-bold text-ink lg:mt-0.5">{r.announcementCount}</dd>
             </div>
-            <div>
+            <div className="flex items-center justify-between lg:block">
               <dt className="text-faint">마감</dt>
-              <dd className="mt-0.5 font-bold text-warn">{r.deadlineCount}</dd>
+              <dd className="font-bold text-warn lg:mt-0.5">{r.deadlineCount}</dd>
             </div>
-            <div>
+            <div className="flex items-center justify-between lg:block">
               <dt className="text-faint">실거래</dt>
-              <dd className="mt-0.5 font-bold text-lime">{r.recentTransactionCount}</dd>
+              <dd className="font-bold text-lime lg:mt-0.5">{r.recentTransactionCount}</dd>
             </div>
           </dl>
         </Link>
@@ -228,6 +229,69 @@ function RegionCards({ regions }: { regions: RegionSummaryItem[] }) {
         </Link>
       )}
     </div>
+  )
+}
+
+function WatchComplexCards({
+  items,
+  loading,
+  onAdd,
+}: {
+  items: ComplexSummaryItem[]
+  loading: boolean
+  onAdd: () => void
+}) {
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between">
+        <h2 className="text-[15px] font-extrabold">관심단지</h2>
+        <button type="button" onClick={onAdd} className="text-xs font-bold text-lime">
+          추가 +
+        </button>
+      </div>
+      {loading ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-[66px] rounded-inner" />
+          <Skeleton className="h-[66px] rounded-inner" />
+        </div>
+      ) : items.length === 0 ? (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="flex min-h-[74px] w-full items-center justify-center rounded-inner border border-dashed border-line-input text-xs font-bold text-faint transition hover:bg-surface-2"
+        >
+          관심단지 추가
+        </button>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.slice(0, 2).map((c) => {
+            const qs = new URLSearchParams({ gu: c.guName, norm: c.complexNorm, name: c.displayName })
+            return (
+              <li key={`${c.guName}|${c.complexNorm}`}>
+                <Link
+                  to={`/complex?${qs.toString()}`}
+                  className="flex items-center justify-between gap-3 rounded-inner border border-line-card bg-surface px-3.5 py-3 transition hover:bg-surface-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-extrabold text-ink">{c.displayName}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-faint">
+                      {c.guName} · 최근 거래 {c.recentTransactionCount}건
+                      {c.openAnnouncementCount > 0 && ` · 공고 ${c.openAnnouncementCount}`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-mono text-[13px] font-bold text-ink">
+                      {c.latestSalePriceManwon == null ? '—' : eok(c.latestSalePriceManwon)}
+                    </span>
+                    <span className="block text-[10px] text-faint">최근 매매</span>
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -289,6 +353,8 @@ function MarketOutlookCard({ data }: { data: NonNullable<ReturnType<typeof useFe
 export default function Home() {
   const { data, isLoading, isError, refetch } = useFeedHome()
   const { data: sources } = useSourceStatus()
+  const watched = useWatchComplexes()
+  const [complexSearchOpen, setComplexSearchOpen] = useState(false)
 
   if (isLoading) return <LoadingSwitch skeleton={<HomeSkeleton />} />
   if (isError) {
@@ -320,7 +386,9 @@ export default function Home() {
             {urgentList.length > 0 ? (
               <div className="grid gap-3 lg:grid-cols-2">
                 {urgentList.map((event, i) => (
-                  <UrgentCard key={event.eventId} event={event} featured={i === 0 || event === urgentEvents} />
+                  <div key={event.eventId} className={i > 0 ? 'hidden lg:block' : undefined}>
+                    <UrgentCard event={event} featured={i === 0 || event === urgentEvents} />
+                  </div>
                 ))}
               </div>
             ) : (
@@ -362,6 +430,11 @@ export default function Home() {
             <SectionHeader label="관심지역" counter={`${data.regionSummary.length}/3`} to="/watch" linkLabel="편집" />
             <RegionCards regions={data.regionSummary} />
           </section>
+          <WatchComplexCards
+            items={watched.data ?? []}
+            loading={watched.isLoading}
+            onAdd={() => setComplexSearchOpen(true)}
+          />
         </aside>
       </div>
 
@@ -388,6 +461,8 @@ export default function Home() {
         </div>
         <span className="text-[11px] text-faint">참고용 정보이며 투자 판단의 근거가 아닙니다</span>
       </footer>
+
+      {complexSearchOpen && <ComplexSearch onClose={() => setComplexSearchOpen(false)} />}
     </div>
   )
 }

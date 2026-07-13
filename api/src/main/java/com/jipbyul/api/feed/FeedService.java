@@ -97,6 +97,7 @@ public class FeedService {
                 JOIN housing_announcements ha ON ci.ref_type = 'ANNOUNCEMENT' AND ha.id = ci.ref_id
                 JOIN source_registry sr ON sr.source_code = ha.source_code
                 WHERE ci.event_type IN ('APPLICATION_DEADLINE', 'APPLICATION_START')
+                  AND ha.is_displayable
                   AND ci.event_date BETWEEN :today AND :until
                 """)
                 .param("today", today)

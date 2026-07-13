@@ -51,7 +51,7 @@ export default function MarketOutlook() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <header>
         <p className="mb-1 font-mono text-[11px] font-bold tracking-[0.08em] text-lime">
           {tab === 'CSI' ? `HOUSE_PRICE_OUTLOOK · ${region} CSI` : `${tab} · region=${region}`}

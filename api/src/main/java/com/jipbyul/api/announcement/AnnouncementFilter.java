@@ -13,6 +13,10 @@ public record AnnouncementFilter(
         RegionScope scope,
         String supplyType,
         List<String> supplyTypes,
+        String providerCode,
+        String presentationType,
+        String recruitmentType,
+        List<String> targetGroups,
         List<String> marginGrades,
         AnnouncementStatus status,
         Integer deadlineWithin) {

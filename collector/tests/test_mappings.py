@@ -9,7 +9,12 @@ from jipbyul_collector.adapters.applyhome import (
     _pblpvtrent_fields,
     _price_cap,
 )
-from jipbyul_collector.adapters.lh import _map_supply as lh_map_supply
+from jipbyul_collector.adapters.lh import (
+    _detail_fields,
+)
+from jipbyul_collector.adapters.lh import (
+    _map_supply as lh_map_supply,
+)
 from jipbyul_collector.normalize.announcement import _make_hash, _parse_date
 
 # active_gu_names()와 동일 규칙: 긴 이름 우선 정렬(부분 문자열 오매칭 방지)
@@ -52,8 +57,72 @@ def test_lh_supply_mapping():
     assert lh_map_supply({"AIS_TP_CD_NM": "행복주택"}) == "HAPPY_HOUSE"
     assert lh_map_supply({"AIS_TP_CD_NM": "매입임대"}) == "PURCHASE_RENTAL"
     assert lh_map_supply({"AIS_TP_CD_NM": "전세임대"}) == "JEONSE_RENTAL"
-    assert lh_map_supply({"UPP_AIS_TP_CD": "05"}) == "PUBLIC_SALE"
-    assert lh_map_supply({}) == "HAPPY_HOUSE"
+    assert lh_map_supply({"AIS_TP_CD_NM": "분양주택", "UPP_AIS_TP_CD": "05"}) == "PUBLIC_SALE"
+    assert lh_map_supply({}) is None
+    assert lh_map_supply({"AIS_TP_CD_NM": "토지"}) is None
+
+
+def test_lh_detail_uses_actual_application_dates_and_rental_supply_rows():
+    item = {
+        "PAN_NM": "서울 청년 행복주택 예비입주자 모집",
+        "PAN_DT": "20260624",
+        "PAN_SS": "공고중",
+        "AIS_TP_CD_NM": "행복주택",
+        "CNP_CD_NM": "서울특별시",
+        "PAN_NT_ST_DT": "2026.06.24",
+        "CLSG_DT": "2026.07.20",
+    }
+    detail = [{}, {
+        "dsSplScdl": [{
+            "SBSC_ACP_ST_DT": "2026.07.06",
+            "SBSC_ACP_CLSG_DT": "2026.07.08",
+            "ACP_DTTM": "2026.07.06 10:00 ~ 2026.07.08 16:00",
+            "PPR_ACP_ST_DT": "2026.07.13",
+            "PPR_ACP_CLSG_DT": "2026.07.15",
+        }],
+        "dsEtcInfo": [{"ARAG_RCR_HSH_CTS": "서울특별시 강동구"}],
+        "dsSbd": [{
+            "LCC_NT_NM": "강동 행복주택",
+            "LGDN_ADR": "서울특별시 강동구 천호동",
+            "LGDN_DTL_ADR": "123",
+        }],
+        "dsAhflInfo": [{
+            "SL_PAN_AHFL_DS_CD_NM": "공고문(PDF)",
+            "CMN_AHFL_NM": "공고문.pdf",
+            "AHFL_URL": "https://example.com/notice.pdf",
+        }],
+    }]
+    supply = [{}, {"dsList01": [{
+        "SBD_LGO_NM": "강동 행복주택",
+        "HTY_NNA": "26(청년)",
+        "DDO_AR": "26.12",
+        "HSH_CNT": "100",
+        "NOW_HSH_CNT": "12",
+        "LS_GMY": "21000000",
+        "RFE": "85000",
+    }]}]
+
+    out = _detail_fields(item, detail, supply, ("강동구", "마포구"))
+
+    assert out["apply_start"] == "2026-07-06"
+    assert out["apply_end"] == "2026-07-08"
+    assert out["presentation_type"] == "COMPLEX_RENTAL"
+    assert out["recruitment_type"] == "WAITLIST"
+    assert out["target_groups"] == ["YOUTH"]
+    assert out["regions"] == [{"gu_name": "강동구"}]
+    assert out["schedules"][0] == {
+        "event_type": "APPLICATION",
+        "starts_at": "2026-07-06T10:00:00+09:00",
+        "ends_at": "2026-07-08T16:00:00+09:00",
+        "label": "청약 접수",
+    }
+    offering = out["sites"][0]["offerings"][0]
+    assert out["sites"][0]["address"] == "서울특별시 강동구 천호동 123"
+    assert out["sites"][0]["dong_name"] == "천호동"
+    assert offering["supply_count"] == 12
+    assert offering["deposit_min_won"] == 21_000_000
+    assert offering["monthly_rent_min_won"] == 85_000
+    assert out["attachments"][0]["file_name"] == "공고문.pdf"
 
 
 def test_parse_date_formats():

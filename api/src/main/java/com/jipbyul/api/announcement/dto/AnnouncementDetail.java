@@ -4,6 +4,7 @@ import com.jipbyul.api.margin.dto.AnnouncementMargin;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.List;
 
 public record AnnouncementDetail(
         long id,
@@ -21,4 +22,19 @@ public record AnnouncementDetail(
         Map<String, Object> summary,
         OffsetDateTime collectedAt,
         OffsetDateTime updatedAt,
-        AnnouncementMargin margin) {}
+        AnnouncementMargin margin,
+        String providerCode,
+        String presentationType,
+        String recruitmentType,
+        List<String> targetGroups,
+        List<String> regions,
+        LocalDate publishedDate,
+        String noticeStatus,
+        long siteCount,
+        Long totalSupplyCount,
+        Long minDepositWon,
+        Long minMonthlyRentWon,
+        List<AnnouncementSchedule> schedules,
+        List<AnnouncementSite> sites,
+        List<AnnouncementAttachment> attachments,
+        List<AnnouncementEligibility> eligibilities) {}

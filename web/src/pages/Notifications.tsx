@@ -32,8 +32,12 @@ function dateGroupLabel(iso: string): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
 }
 
-/** M9 알림함 — 앱 하단 탭 '알림' / 웹 헤더 종 아이콘. */
-export default function Notifications() {
+interface NotificationInboxProps {
+  embedded?: boolean
+}
+
+/** M9 알림함 + W8 설정 우측 패널. */
+export function NotificationInbox({ embedded = false }: NotificationInboxProps) {
   const { data, isLoading, isError, refetch } = useNotifications()
   const navigate = useNavigate()
   const groups = new Map<string, typeof data>()
@@ -43,12 +47,20 @@ export default function Notifications() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-[22px] font-extrabold tracking-tight">알림</h1>
-        <Link to="/settings" className="text-xs font-bold text-faint">
-          설정 ›
-        </Link>
+        {embedded ? (
+          <h2 className="text-base font-extrabold tracking-tight">알림함</h2>
+        ) : (
+          <h1 className="text-[22px] font-extrabold tracking-tight">알림</h1>
+        )}
+        {embedded ? (
+          <span className="font-mono text-[11px] text-faint">최근 {data?.length ?? '…'}건</span>
+        ) : (
+          <Link to="/settings" className="text-xs font-bold text-faint">
+            설정 ›
+          </Link>
+        )}
       </div>
 
       {isLoading && (
@@ -87,7 +99,7 @@ export default function Notifications() {
             {items?.map((n) => (
               <li
                 key={n.id}
-                className="rounded-card border bg-surface px-3.5 py-3"
+                className={embedded ? 'rounded-inner border bg-surface px-3.5 py-3' : 'rounded-card border bg-surface px-3.5 py-3'}
                 style={{ borderColor: n.status === 'FAILED' ? 'rgba(248,113,113,.25)' : 'rgba(255,255,255,.07)' }}
               >
                 <div className="flex items-baseline justify-between gap-2">
@@ -111,6 +123,15 @@ export default function Notifications() {
           </ul>
         </section>
       ))}
+    </div>
+  )
+}
+
+/** M9 알림함 — 앱 하단 탭 '알림' / 웹 헤더 종 아이콘. */
+export default function Notifications() {
+  return (
+    <div className="mx-auto w-full max-w-2xl">
+      <NotificationInbox />
     </div>
   )
 }

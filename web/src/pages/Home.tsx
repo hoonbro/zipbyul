@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, RadioTower } from 'lucide-react'
+import { Plus, RadioTower, WifiOff } from 'lucide-react'
 import { ComplexSearch } from '../components/ComplexSearch'
 import { SUPPLY_TYPE_LABELS, TRADE_TYPE_LABELS } from '../lib/constants'
 import { deltaLabel } from '../lib/delta'
-import { useFeedHome, useSourceStatus, useWatchComplexes } from '../lib/hooks'
+import { useFeedHome, useOnline, useSourceStatus, useWatchComplexes } from '../lib/hooks'
 import {
   ErrorState,
   LoadingSwitch,
@@ -102,9 +102,9 @@ const MARGIN_GRADE_COLOR: Record<string, string> = {
 
 function HeroChip({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <span className="flex flex-1 items-center justify-between rounded-inner bg-white/4 px-3 py-2 text-[11px] text-muted">
-      {label}
-      <b className="font-mono text-[13px] font-bold text-ink">{children}</b>
+    <span className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-inner bg-white/4 px-3 py-2 text-[11px] text-muted">
+      <span className="truncate">{label}</span>
+      <b className="shrink-0 font-mono text-[13px] font-bold text-ink">{children}</b>
     </span>
   )
 }
@@ -117,7 +117,7 @@ function UrgentCard({ event, featured = false }: { event: UrgentEvent; featured?
     chips.push(
       <span
         key="grade"
-        className="flex flex-1 items-center justify-between rounded-inner border border-up/30 bg-up/9 px-3 py-2 text-[11px] text-muted"
+        className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-inner border border-up/30 bg-up/9 px-3 py-2 text-[11px] text-muted"
       >
         안전마진{' '}
         <b className={`text-[13px] font-bold ${MARGIN_GRADE_COLOR[event.marginGrade] ?? 'text-ink'}`}>
@@ -153,7 +153,7 @@ function UrgentCard({ event, featured = false }: { event: UrgentEvent; featured?
   return (
     <Link
       to={event.refId ? `/announcements/${event.refId}` : '/calendar'}
-      className={`block rounded-card border bg-surface p-4 transition hover:bg-surface-2 ${
+      className={`block w-full min-w-0 overflow-hidden rounded-card border bg-surface p-4 transition hover:bg-surface-2 ${
         featured ? 'border-warn/35' : 'border-line-card'
       }`}
     >
@@ -177,7 +177,7 @@ function UrgentCard({ event, featured = false }: { event: UrgentEvent; featured?
           .filter(Boolean)
           .join(' · ')}
       </p>
-      {chips.length > 0 && <div className="mt-3 flex gap-2">{chips}</div>}
+      {chips.length > 0 && <div className="mt-3 flex min-w-0 gap-2">{chips}</div>}
     </Link>
   )
 }
@@ -352,12 +352,24 @@ function MarketOutlookCard({ data }: { data: NonNullable<ReturnType<typeof useFe
 /** W1/M2 홈 — 마감임박 히어로 + 관심지역 + 실거래 + CSI + 소스 스트립. */
 export default function Home() {
   const { data, isLoading, isError, refetch } = useFeedHome()
+  const online = useOnline()
   const { data: sources } = useSourceStatus()
   const watched = useWatchComplexes()
   const [complexSearchOpen, setComplexSearchOpen] = useState(false)
 
-  if (isLoading) return <LoadingSwitch skeleton={<HomeSkeleton />} />
-  if (isError) {
+  if (!online && !data) {
+    return (
+      <ErrorState
+        icon={<WifiOff />}
+        title="인터넷 연결이 끊겼어요"
+        description="연결되면 자동으로 최신 데이터를 받아옵니다."
+        retryLabel="지금 다시 연결"
+        onRetry={() => refetch()}
+      />
+    )
+  }
+  if (isLoading && !data) return <LoadingSwitch skeleton={<HomeSkeleton />} />
+  if (isError && !data) {
     return (
       <ErrorState
         icon={<RadioTower />}
@@ -386,7 +398,7 @@ export default function Home() {
             {urgentList.length > 0 ? (
               <div className="grid gap-3 lg:grid-cols-2">
                 {urgentList.map((event, i) => (
-                  <div key={event.eventId} className={i > 0 ? 'hidden lg:block' : undefined}>
+                  <div key={event.eventId} className={i > 0 ? 'hidden min-w-0 lg:block' : 'min-w-0'}>
                     <UrgentCard event={event} featured={i === 0 || event === urgentEvents} />
                   </div>
                 ))}

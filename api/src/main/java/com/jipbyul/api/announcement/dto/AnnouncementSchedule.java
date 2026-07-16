@@ -3,7 +3,7 @@ package com.jipbyul.api.announcement.dto;
 import java.time.OffsetDateTime;
 
 public record AnnouncementSchedule(
-        String eventType,
+        String scheduleType,
         OffsetDateTime startsAt,
         OffsetDateTime endsAt,
         String label) {}

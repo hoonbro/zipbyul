@@ -1,15 +1,20 @@
 package com.jipbyul.api.notification.push;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.security.Security;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import nl.martijndwars.webpush.Subscription;
 import org.apache.http.HttpResponse;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.jose4j.lang.JoseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,23 +77,44 @@ public class WebPushSender implements PushSender {
     @Override
     public PushResult send(PushTarget target, String title, String body, Map<String, String> data) {
         if (pushService == null) {
-            return PushResult.fail("WEBPUSH_DISABLED");
+            return PushResult.configuration("WEBPUSH_DISABLED");
         }
+
+        Map<String, String> payloadMap = new HashMap<>(data);
+        payloadMap.put("title", title);
+        payloadMap.put("body", body);
+        final String payload;
         try {
-            Map<String, String> payloadMap = new HashMap<>(data);
-            payloadMap.put("title", title);
-            payloadMap.put("body", body);
-            String payload = objectMapper.writeValueAsString(payloadMap);
+            payload = objectMapper.writeValueAsString(payloadMap);
+        } catch (JsonProcessingException e) {
+            return PushResult.configuration("WEBPUSH_INVALID_PAYLOAD");
+        }
+
+        try {
             Subscription subscription = new Subscription(
                     target.endpoint(), new Subscription.Keys(target.p256dh(), target.auth()));
             HttpResponse response = pushService.send(new Notification(subscription, payload));
-            int status = response.getStatusLine().getStatusCode();
-            if (status >= 200 && status < 300) {
-                return PushResult.ok();
-            }
-            return PushResult.fail("HTTP_" + status);
-        } catch (Exception e) {
-            return PushResult.fail(e.getMessage());
+            return classifyHttpStatus(response.getStatusLine().getStatusCode());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PushResult.retryable("WEBPUSH_INTERRUPTED");
+        } catch (IOException | ExecutionException e) {
+            return PushResult.retryable("WEBPUSH_TRANSPORT");
+        } catch (GeneralSecurityException | JoseException | IllegalArgumentException e) {
+            return PushResult.configuration("WEBPUSH_CONFIGURATION");
         }
+    }
+
+    static PushResult classifyHttpStatus(int status) {
+        if (status >= 200 && status < 300) {
+            return PushResult.ok();
+        }
+        if (status == 404 || status == 410) {
+            return PushResult.permanentDevice("WEBPUSH_HTTP_" + status);
+        }
+        if (status == 408 || status == 425 || status == 429 || status >= 500) {
+            return PushResult.retryable("WEBPUSH_HTTP_" + status);
+        }
+        return PushResult.configuration("WEBPUSH_HTTP_" + status);
     }
 }

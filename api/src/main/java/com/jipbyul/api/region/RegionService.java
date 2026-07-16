@@ -37,7 +37,8 @@ public class RegionService {
                              WHERE ar.announcement_id=ha.id AND ar.gu_name=rc.gu_name))
                            AND ha.apply_end >= :today) AS announcement_count,
                        (SELECT count(*) FROM real_estate_transactions t
-                         WHERE t.gu_name = rc.gu_name AND t.first_seen_at >= :since) AS transaction_count
+                         WHERE t.cancelled = false AND t.gu_name = rc.gu_name
+                           AND t.first_seen_at >= :since) AS transaction_count
                 FROM region_code rc
                 WHERE rc.dong_name IS NULL AND rc.is_active
                 ORDER BY rc.sido_code, rc.gu_name

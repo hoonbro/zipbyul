@@ -41,6 +41,7 @@ public class TransactionService {
                 SELECT p.price_manwon, p.monthly_rent_manwon
                 FROM real_estate_transactions p
                 WHERE t.complex_name IS NOT NULL AND t.price_manwon IS NOT NULL
+                  AND p.cancelled = false
                   AND p.gu_name = t.gu_name
                   AND p.complex_name = t.complex_name
                   AND p.trade_type = t.trade_type
@@ -82,7 +83,7 @@ public class TransactionService {
             }
         }
 
-        StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
+        StringBuilder sql = new StringBuilder(" WHERE t.cancelled = false");
         Map<String, Object> params = new HashMap<>();
 
         if (multiRegion) {
@@ -205,6 +206,7 @@ public class TransactionService {
     public List<Item> recentByComplex(String guName, String complexNorm, int limit) {
         return jdbcClient.sql(SELECT_PREFIX
                 + " WHERE t.gu_name = :gu"
+                + " AND t.cancelled = false"
                 + " AND regexp_replace(t.complex_name, '[[:space:]()0-9차]', '', 'g') = :norm"
                 + " ORDER BY t.first_seen_at DESC LIMIT :limit")
                 .param("gu", guName)
@@ -221,7 +223,8 @@ public class TransactionService {
         }
         String literal = "{" + String.join(",", guNames) + "}";
         return jdbcClient.sql(SELECT_PREFIX
-                + " WHERE t.gu_name = ANY(:gus::varchar[]) ORDER BY t.first_seen_at DESC LIMIT :limit")
+                + " WHERE t.cancelled = false"
+                + " AND t.gu_name = ANY(:gus::varchar[]) ORDER BY t.first_seen_at DESC LIMIT :limit")
                 .param("gus", literal)
                 .param("limit", limit)
                 .query(this::mapItem)

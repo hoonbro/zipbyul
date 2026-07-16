@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RegionPicker } from '../components/RegionPicker'
 import { Button, cx, FilterChip } from '../components/ui'
 import { DEFAULT_ALERT_LEVEL, INTEREST_TYPES } from '../lib/constants'
-import { registerPush } from '../lib/firebase'
+import { PUSH_STATUS_TEXT, registerPush } from '../lib/firebase'
 import { useSavePreferences } from '../lib/hooks'
 
 /** M1/O1 온보딩(지역+관심유형) → P1 알림 권한 프라임 2단계. */
@@ -14,6 +14,7 @@ export default function Onboarding() {
   const [step, setStep] = useState(0)
   const [regions, setRegions] = useState<string[]>([])
   const [interests, setInterests] = useState<string[]>([])
+  const [pushError, setPushError] = useState<string | null>(null)
 
   const toggleInterest = (code: string) =>
     setInterests((s) => (s.includes(code) ? s.filter((v) => v !== code) : [...s, code]))
@@ -21,15 +22,24 @@ export default function Onboarding() {
   const canAdvance = regions.length > 0 && interests.length > 0
 
   const finish = (allowPush: boolean) => {
+    setPushError(null)
     save.mutate(
       {
         alertLevel: DEFAULT_ALERT_LEVEL,
         interestTypes: interests,
         watchRegions: regions.map((guName) => ({ guName })),
+        dndStart: '22:00',
+        dndEnd: '08:00',
       },
       {
         onSuccess: async () => {
-          if (allowPush) await registerPush().catch(() => undefined)
+          if (allowPush) {
+            const result = await registerPush()
+            if (!result.ok) {
+              setPushError(PUSH_STATUS_TEXT[result.status])
+              return
+            }
+          }
           navigate('/', { replace: true })
         },
       },
@@ -73,7 +83,7 @@ export default function Onboarding() {
               지켜볼까요?
             </h1>
             <p className="mb-6 text-sm leading-relaxed text-muted">
-              서울 · 경기 어디든 관심지역 기준으로 공고·마감·실거래를 골라 알려드려요. 최대 3개.
+              서울 · 경기에서 선택한 자치구 전체의 공고·마감·실거래를 알려드려요. 최대 3개.
             </p>
 
             <RegionPicker selected={regions} onChange={setRegions} />
@@ -125,6 +135,7 @@ export default function Onboarding() {
         )}
 
         {save.isError && <p className="mt-4 text-sm text-down">저장에 실패했어요. 다시 시도해 주세요.</p>}
+        {pushError && <p className="mt-4 text-sm text-down">{pushError} 알림을 켜야 다음으로 이동합니다.</p>}
       </div>
 
       {/* footer CTA */}

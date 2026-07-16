@@ -341,14 +341,14 @@ public class AnnouncementService {
 
     private List<AnnouncementSchedule> loadSchedules(long announcementId) {
         return jdbcClient.sql("""
-                SELECT event_type, starts_at, ends_at, label
+                SELECT announcement_schedule_type, starts_at, ends_at, label
                 FROM announcement_schedule
                 WHERE announcement_id=:id
                 ORDER BY starts_at NULLS LAST, id
                 """)
                 .param("id", announcementId)
                 .query((rs, n) -> new AnnouncementSchedule(
-                        rs.getString("event_type"),
+                        rs.getString("announcement_schedule_type"),
                         rs.getObject("starts_at", OffsetDateTime.class),
                         rs.getObject("ends_at", OffsetDateTime.class),
                         rs.getString("label")))

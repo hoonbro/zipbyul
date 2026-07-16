@@ -6,17 +6,27 @@ import json
 import logging
 import re
 from collections import OrderedDict
+from dataclasses import dataclass
 
 import httpx
 
 from ..common.db import get_conn
 from ..common.regions import active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
-from ..normalize.announcement import upsert_announcement
+from ..normalize.announcement import repair_inverted_application_dates, upsert_announcement
 from ..normalize.announcement_detail import replace_announcement_detail
-from .base import BaseAdapter
+from .base import BaseAdapter, CollectResult, FailureReason, error_code
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ChildPayloads:
+    detail: object
+    supply: object
+    attempted_count: int
+    succeeded_count: int
+    failure_reasons: list[FailureReason]
 
 _LIST_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
 _DETAIL_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
@@ -150,7 +160,7 @@ def _schedule_rows(detail: dict) -> list[dict]:
         ),
     ]
     return [
-        {"event_type": event, "starts_at": start, "ends_at": end, "label": label}
+        {"schedule_type": event, "starts_at": start, "ends_at": end, "label": label}
         for event, start, end, label in definitions
         if start or end
     ]
@@ -285,6 +295,16 @@ def _detail_fields(item: dict, detail_payload: object, supply_payload: object, g
         item.get("PAN_NM"),
         *(offering.get("house_type") for site in sites for offering in site["offerings"]),
     )
+    apply_start = _iso_date(schedule_source.get("SBSC_ACP_ST_DT")) or _iso_date(
+        item.get("PAN_NT_ST_DT")
+    )
+    apply_end = _iso_date(schedule_source.get("SBSC_ACP_CLSG_DT")) or _iso_date(
+        item.get("CLSG_DT")
+    )
+    # LH 목록의 PAN_NT_ST_DT가 실제 접수 시작일이 아닌 게시 노출 시작일로 내려오는 경우가 있다.
+    # 종료일보다 늦으면 잘못된 APPLICATION_START 이벤트를 만들지 않도록 시작일만 버린다.
+    if apply_start and apply_end and apply_start > apply_end:
+        apply_start = None
     return {
         "presentation_type": presentation,
         "recruitment_type": _recruitment_type(item.get("PAN_NM") or ""),
@@ -295,8 +315,8 @@ def _detail_fields(item: dict, detail_payload: object, supply_payload: object, g
         "schedules": schedules,
         "sites": sites,
         "attachments": _attachments(detail),
-        "apply_start": _iso_date(schedule_source.get("SBSC_ACP_ST_DT")) or item.get("PAN_NT_ST_DT"),
-        "apply_end": _iso_date(schedule_source.get("SBSC_ACP_CLSG_DT")) or item.get("CLSG_DT"),
+        "apply_start": apply_start,
+        "apply_end": apply_end,
         "winner_date": _iso_date(schedule_source.get("PZWR_ANC_DT")),
         "contract_date": _iso_date(schedule_source.get("CTRT_ST_DT")),
         "summary": {
@@ -320,24 +340,43 @@ class LhNoticeAdapter(BaseAdapter):
     source_code = "LH_NOTICE"
 
     def run(self) -> int:
-        items, raw_pages = self._fetch_in_scope()
+        repaired = repair_inverted_application_dates(self.source_code)
+        if repaired:
+            logger.warning("[%s] 역전된 접수 일정 %d건 보정", self.source_code, repaired)
+        items, raw_pages, total_items = self._fetch_in_scope()
         with get_conn() as conn:
             for payload in raw_pages:
                 self.save_raw(conn, payload)
 
         gu_names = active_gu_names()
         count = 0
+        child_attempted = 0
+        child_succeeded = 0
+        child_failures = []
         for item in items:
-            if self._process_item(item, gu_names):
+            is_new, child = self._process_item(item, gu_names)
+            child_attempted += child.attempted_count
+            child_succeeded += child.succeeded_count
+            child_failures.extend(child.failure_reasons)
+            if is_new:
                 count += 1
 
         logger.info("[%s] 지원 주택공고 %d건 (신규 %d)", self.source_code, len(items), count)
-        self.record_collect_stats(len(items), count)
+        result = CollectResult.build(
+            attempted_count=1 + child_attempted,
+            fetched_count=total_items,
+            succeeded_count=1 + child_succeeded,
+            failed_count=len(child_failures),
+            new_count=count,
+            excluded_count=max(total_items - len(items), 0),
+            failure_reasons=child_failures,
+        )
+        self.record_collect_result(result)
         return count
 
-    def _process_item(self, item: dict, gu_names: tuple[str, ...]) -> bool:
-        detail_payload, supply_payload = self._fetch_child_payloads(item)
-        fields = _detail_fields(item, detail_payload, supply_payload, gu_names)
+    def _process_item(self, item: dict, gu_names: tuple[str, ...]) -> tuple[bool, ChildPayloads]:
+        child = self._fetch_child_payloads(item)
+        fields = _detail_fields(item, child.detail, child.supply, gu_names)
         regions = fields["regions"]
         is_new = upsert_announcement(
             source_code=self.source_code,
@@ -355,22 +394,27 @@ class LhNoticeAdapter(BaseAdapter):
             summary_json=fields["summary"],
             emitter=self.emit_event,
         )
-        replace_announcement_detail(
-            self.source_code,
-            item["PAN_ID"],
-            presentation_type=fields["presentation_type"],
-            recruitment_type=fields["recruitment_type"],
-            target_groups=fields["target_groups"],
-            published_date=fields["published_date"],
-            notice_status=fields["notice_status"],
-            regions=regions,
-            schedules=fields["schedules"],
-            sites=fields["sites"],
-            attachments=fields["attachments"],
-        )
+        if not child.failure_reasons:
+            replace_announcement_detail(
+                self.source_code,
+                item["PAN_ID"],
+                presentation_type=fields["presentation_type"],
+                recruitment_type=fields["recruitment_type"],
+                target_groups=fields["target_groups"],
+                published_date=fields["published_date"],
+                notice_status=fields["notice_status"],
+                regions=regions,
+                schedules=fields["schedules"],
+                sites=fields["sites"],
+                attachments=fields["attachments"],
+            )
         with get_conn() as conn:
-            self.save_raw(conn, {"detail": detail_payload, "supply": supply_payload})
-        return is_new
+            self.save_raw(conn, {
+                "detail": child.detail,
+                "supply": child.supply,
+                "childFetchSucceeded": not child.failure_reasons,
+            })
+        return is_new, child
 
     def _params(self, item: dict) -> dict:
         return {
@@ -382,18 +426,32 @@ class LhNoticeAdapter(BaseAdapter):
             "AIS_TP_CD": item.get("AIS_TP_CD"),
         }
 
-    def _fetch_child_payloads(self, item: dict) -> tuple[object, object]:
+    def _fetch_child_payloads(self, item: dict) -> ChildPayloads:
         if _map_supply(item) not in _RENTAL_TYPES:
-            return [], []
-        try:
-            detail = self.client.get(_DETAIL_URL, params=self._params(item), timeout=30)
-            detail.raise_for_status()
-            supply = self.client.get(_SUPPLY_URL, params=self._params(item), timeout=30)
-            supply.raise_for_status()
-            return self._decode(detail), self._decode(supply)
-        except (httpx.HTTPError, ValueError) as exc:
-            logger.warning("LH 상세 수집 실패 PAN_ID=%s: %s", item.get("PAN_ID"), exc)
-            return [], []
+            return ChildPayloads([], [], 0, 0, [])
+        payloads = {"detail": [], "supply": []}
+        succeeded = 0
+        reasons = []
+        for name, url in (("detail", _DETAIL_URL), ("supply", _SUPPLY_URL)):
+            try:
+                response = self.client.get(url, params=self._params(item), timeout=30)
+                response.raise_for_status()
+                payloads[name] = self._decode(response)
+                succeeded += 1
+            except (httpx.HTTPError, ValueError) as exc:
+                code = error_code(exc)
+                logger.warning(
+                    "LH child 수집 실패 PAN_ID=%s endpoint=%s error_code=%s",
+                    item.get("PAN_ID"), name, code,
+                )
+                reasons.append(FailureReason(
+                    self.source_code,
+                    f"LH_{name.upper()}:{item.get('PAN_ID')}",
+                    item.get("CNP_CD_NM"),
+                    None,
+                    code,
+                ))
+        return ChildPayloads(payloads["detail"], payloads["supply"], 2, succeeded, reasons)
 
     @staticmethod
     def _decode(response: httpx.Response) -> object:
@@ -402,9 +460,9 @@ class LhNoticeAdapter(BaseAdapter):
         except UnicodeDecodeError:
             return json.loads(response.content.decode("cp949"))
 
-    def _fetch_in_scope(self) -> tuple[list[dict], list[dict]]:
+    def _fetch_in_scope(self) -> tuple[list[dict], list[dict], int]:
         """활성 시·도의 지원 주택 유형만 수집한다. 전체 페이지를 순회한다."""
-        scoped, raw_pages, page, page_size = [], [], 1, 100
+        scoped, raw_pages, page, page_size, total_items = [], [], 1, 100, 0
         while True:
             response = self.client.get(
                 _LIST_URL,
@@ -416,6 +474,7 @@ class LhNoticeAdapter(BaseAdapter):
             raw_pages.append(data)
             batch = data[1].get("dsList", []) if isinstance(data, list) and len(data) > 1 else []
             total = int(batch[0].get("ALL_CNT", 0)) if batch else 0
+            total_items += len(batch)
             scoped.extend(
                 item
                 for item in batch
@@ -425,4 +484,4 @@ class LhNoticeAdapter(BaseAdapter):
             if page * page_size >= total:
                 break
             page += 1
-        return scoped, raw_pages
+        return scoped, raw_pages, total_items

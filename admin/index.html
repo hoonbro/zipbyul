@@ -5,69 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>집별 운영 콘솔</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b0e11;
-      --surface: #10151a;
-      --float: #161c23;
-      --line: rgba(255,255,255,.07);
-      --line-strong: rgba(251,191,36,.24);
-      --ink: #e9edf1;
-      --muted: #98a2ae;
-      --faint: #6c7683;
-      --amber: #fbbf24;
-      --on-amber: #1a1405;
-      --up: #4ade80;
-      --down: #f87171;
-      --blue: #7da9ff;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 24px; max-width: 1280px; margin: 0 auto;
-      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--ink);
-    }
-    .topbar { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
-    .brand { display:flex; align-items:center; gap:10px; }
-    .logo { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:var(--amber); color:var(--on-amber); font-weight:900; }
-    h1 { font-size: 20px; margin: 0; }
-    .sub { color: var(--faint); font-size: 12px; }
-    .pill { display:inline-flex; align-items:center; border-radius:7px; padding:4px 10px; border:1px solid rgba(251,191,36,.35); background:rgba(251,191,36,.12); color:var(--amber); font:700 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
-    #workerMeta { margin-left:auto; color:var(--faint); font:500 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
-    section { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
-    section.primary { border-color: var(--line-strong); }
-    h2 { font-size: 14px; margin: 0 0 12px; color: var(--ink); }
-    h2 .badge { color: var(--amber); font:700 12px ui-monospace, SFMono-Regular, Menlo, monospace; margin-right:6px; }
-    label { font-size: 12px; color: var(--muted); }
-    input, select {
-      background: var(--bg); border: 1px solid rgba(255,255,255,.12); color: var(--ink);
-      border-radius: 8px; padding: 8px 10px; font: inherit; width: 320px; max-width: 100%;
-    }
-    input[type=date], select { width: auto; }
-    button {
-      background: var(--amber); color: var(--on-amber); border: 0; border-radius: 9px;
-      padding: 7px 12px; font: inherit; font-weight: 700; cursor: pointer; margin: 2px;
-    }
-    button.ghost { background: var(--float); color: var(--ink); border: 1px solid rgba(255,255,255,.12); }
-    button.secondary { background: rgba(251,191,36,.12); color: var(--amber); border: 1px solid rgba(251,191,36,.35); }
-    button.tiny { padding: 4px 9px; border-radius: 7px; font-size: 11px; }
-    button:disabled { opacity: .5; cursor: default; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
-    th { color: var(--faint); font-weight: 600; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-    .DRAFT { background: rgba(152,162,174,.16); color: var(--muted); }
-    .PENDING { background: rgba(251,191,36,.15); color: var(--amber); }
-    .RUNNING { background: rgba(125,169,255,.15); color: var(--blue); }
-    .SUCCESS, .DONE { background: rgba(74,222,128,.15); color: var(--up); }
-    .FAILED  { background: rgba(248,113,113,.15); color: var(--down); }
-    .muted { color: var(--faint); }
-    a { color: var(--blue); }
-    #msg { font-size: 12px; min-height: 16px; color: var(--down); }
-    .ok { color: var(--up) !important; }
-  </style>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
@@ -105,30 +43,43 @@
   </section>
 
   <section>
-    <h2>정책 일정 추가 <span class="muted" style="font-size:11px">· 비기준금리 정책(청약제도 변경 등) 수동 등록</span></h2>
+    <h2>알림 V2 재처리 <span class="muted hint">· FAILED event와 delivery를 분리해 재실행</span></h2>
+    <div class="row">
+      <select id="replayType">
+        <option value="events">domain event fan-out</option>
+        <option value="deliveries">delivery 단건</option>
+      </select>
+      <input id="replayId" class="input-small" inputmode="numeric" placeholder="대상 ID" />
+      <input id="replayReason" placeholder="재처리 사유 (필수)" />
+      <button id="runReplay" class="secondary">재처리</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>정책 일정 추가 <span class="muted hint">· 비기준금리 정책(청약제도 변경 등) 수동 등록</span></h2>
     <div class="row">
       <input id="pTitle" placeholder="제목 (예: 청약제도 개편 시행)" />
-      <input id="pDate" type="date" style="width:auto" />
+      <input id="pDate" type="date" />
       <input id="pUrl" placeholder="원문 링크 (선택)" />
       <button id="addPolicy">등록</button>
     </div>
-    <table id="policy" style="margin-top:12px"><thead><tr>
+    <table id="policy" class="spaced-table"><thead><tr>
       <th>#</th><th>제목</th><th>일정</th><th>링크</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
   <section class="primary">
-    <h2><span class="badge">B2</span>백오피스 · 수동 공고 입력 <span class="muted" style="font-size:11px">· 청년안심주택·장기전세 (DRAFT → PENDING)</span></h2>
-    <div class="row" style="margin-bottom:8px">
+    <h2><span class="badge">B2</span>백오피스 · 수동 공고 입력 <span class="muted hint">· 청년안심주택·장기전세 (DRAFT → PENDING)</span></h2>
+    <div class="row compact-row">
       <select id="aType">
         <option value="YOUTH_SAFE_HOUSE">청년안심주택</option>
         <option value="LONG_TERM_JEONSE">장기전세</option>
       </select>
       <input id="aTitle" placeholder="공고 제목" />
-      <input id="aGu" placeholder="자치구 (예: 강남구)" style="width:160px" />
-      <input id="aDong" placeholder="법정동 (선택, 예: 역삼동)" style="width:200px" />
+      <input id="aGu" class="input-small" placeholder="자치구 (예: 강남구)" />
+      <input id="aDong" class="input-medium" placeholder="법정동 (선택, 예: 역삼동)" />
     </div>
-    <div class="row" style="margin-bottom:8px">
+    <div class="row compact-row">
       <label>접수시작 <input id="aStart" type="date" /></label>
       <label>접수마감 <input id="aEnd" type="date" /></label>
       <label>당첨발표 <input id="aWinner" type="date" /></label>
@@ -139,247 +90,32 @@
       <button class="ghost" id="saveDraft">임시저장</button>
       <button id="addAnn">검토 후 발행</button>
     </div>
-    <table id="annq" style="margin-top:12px"><thead><tr>
+    <table id="annq" class="spaced-table"><thead><tr>
       <th>#</th><th>상태</th><th>제목</th><th>유형</th><th>지역</th><th>공고ID</th><th>메시지</th><th>요청</th><th>작업</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
   <section>
-    <h2><span class="badge">B1</span>소스 헬스 <button class="ghost" id="refreshHealth" style="float:right">새로고침</button></h2>
+    <h2><span class="badge">B1</span>소스 헬스 <button class="ghost right" id="refreshHealth">새로고침</button></h2>
     <table id="health"><thead><tr>
-      <th>소스</th><th>등급</th><th>방식</th><th>최근 성공</th><th>최근 실패</th><th>실패 사유</th><th>24h 건수</th><th>연속실패</th><th>노출</th>
+      <th>소스</th><th>등급</th><th>방식</th><th>상태</th><th>최근 성공</th><th>최근 부분실패</th><th>최근 실패</th><th>실패 사유</th><th>24h 건수</th><th>24h S/P/F</th><th>연속실패</th><th>노출</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
   <section>
-    <h2>수집 잡 <span class="muted" style="font-size:11px">· 3초 자동 새로고침</span></h2>
+    <h2>수집 잡 <span class="muted hint">· 3초 자동 새로고침</span></h2>
     <table id="jobs"><thead><tr>
       <th>#</th><th>소스</th><th>상태</th><th>요청</th><th>시작</th><th>종료</th><th>메시지</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
   <section>
-    <h2>실행 로그 <span class="muted" style="font-size:11px">· CRON 스케줄 + MANUAL 수동 전체</span></h2>
+    <h2>실행 로그 <span class="muted hint">· CRON 스케줄 + MANUAL 수동 전체</span></h2>
     <table id="logs"><thead><tr>
-      <th>#</th><th>소스</th><th>상태</th><th>트리거</th><th>수집</th><th>신규</th><th>중복</th><th>시작</th><th>종료</th><th>사유</th>
+      <th>#</th><th>소스</th><th>상태</th><th>트리거</th><th>수집</th><th>신규</th><th>중복</th><th>성공/시도</th><th>실패</th><th>제외</th><th>시작</th><th>종료</th><th>사유</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
-  <script>
-    const TOKEN_KEY = 'jb_internal_token';
-    const $ = (s) => document.querySelector(s);
-    const msg = $('#msg');
-    const workerMeta = $('#workerMeta');
-
-    function getToken() { return sessionStorage.getItem(TOKEN_KEY) || ''; }
-    $('#token').value = getToken();
-
-    function note(text, ok) {
-      msg.textContent = text;
-      msg.classList.toggle('ok', !!ok);
-    }
-
-    async function api(path, opts = {}) {
-      const token = getToken();
-      if (!token) { note('토큰을 먼저 입력하세요.'); throw new Error('no token'); }
-      const res = await fetch(path, {
-        method: opts.method || 'GET',
-        headers: {
-          'X-Internal-Token': token,
-          ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: opts.body ? JSON.stringify(opts.body) : undefined,
-      });
-      const text = await res.text();
-      const data = text ? JSON.parse(text) : null;
-      if (!res.ok) {
-        const m = (data && data.error && data.error.message) || res.statusText;
-        throw new Error(m);
-      }
-      return data;
-    }
-
-    const fmt = (s) => s ? s.replace('T', ' ').slice(5, 19) : '—';
-    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[c]));
-    const typeLabel = (t) => ({ YOUTH_SAFE_HOUSE: '청년안심주택', LONG_TERM_JEONSE: '장기전세' }[t] || t || '—');
-
-    async function loadHealth() {
-      try {
-        const rows = await api('/internal/source-health');
-        $('#health tbody').innerHTML = rows.map((r) => `
-          <tr>
-            <td>${r.name} <span class="muted">${r.sourceCode}</span></td>
-            <td>${r.grade}</td>
-            <td class="muted">${r.collectType}</td>
-            <td>${fmt(r.lastSuccessAt)}</td>
-            <td>${fmt(r.lastFailureAt)}</td>
-            <td class="muted">${r.lastFailureReason || '—'}</td>
-            <td>${r.count24h}</td>
-            <td>${r.consecutiveFailureCount || 0}</td>
-            <td>${r.displayAvailable ? '✓' : '✗'}</td>
-          </tr>`).join('');
-        note('연결됨', true);
-      } catch (e) { note('소스 헬스 로드 실패: ' + e.message); }
-    }
-
-    async function loadLogs() {
-      try {
-        const rows = await api('/internal/admin/collect/logs?limit=30');
-        $('#logs tbody').innerHTML = rows.map((l) => `
-          <tr>
-            <td>${l.id}</td>
-            <td>${esc(l.sourceCode)}</td>
-            <td><span class="tag ${esc(l.status)}">${esc(l.status)}</span></td>
-            <td class="muted">${esc(l.trigger)}</td>
-            <td>${l.fetchedCount ?? '—'}</td>
-            <td>${l.newCount ?? l.fetchedCount ?? '—'}</td>
-            <td>${l.duplicateCount ?? '—'}</td>
-            <td class="muted">${fmt(l.startedAt)}</td>
-            <td class="muted">${fmt(l.finishedAt)}</td>
-            <td class="muted">${esc(l.failureReason || '—')}</td>
-          </tr>`).join('');
-        const latest = rows[0];
-        workerMeta.textContent = latest
-          ? `마지막 워커 실행 ${fmt(latest.startedAt)} · 처리 ${latest.fetchedCount ?? 0}건 · 신규 ${latest.newCount ?? latest.fetchedCount ?? 0}건`
-          : '마지막 워커 실행 —';
-      } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
-    }
-
-    async function loadJobs() {
-      try {
-        const rows = await api('/internal/admin/collect/jobs?limit=20');
-        $('#jobs tbody').innerHTML = rows.map((j) => `
-          <tr>
-            <td>${j.id}</td>
-            <td>${j.source}</td>
-            <td><span class="tag ${j.status}">${j.status}</span></td>
-            <td class="muted">${fmt(j.requestedAt)}</td>
-            <td class="muted">${fmt(j.startedAt)}</td>
-            <td class="muted">${fmt(j.finishedAt)}</td>
-            <td class="muted">${j.message || '—'}</td>
-          </tr>`).join('');
-      } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
-    }
-
-    async function loadPolicy() {
-      try {
-        const rows = await api('/internal/admin/policy?limit=20');
-        $('#policy tbody').innerHTML = rows.map((p) => `
-          <tr>
-            <td>${p.id}</td>
-            <td>${p.title}</td>
-            <td class="muted">${p.eventDate}</td>
-            <td class="muted">${p.sourceUrl ? `<a href="${p.sourceUrl}" target="_blank" rel="noopener" style="color:#5ba8ff">링크</a>` : '—'}</td>
-          </tr>`).join('');
-      } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
-    }
-
-    $('#addPolicy').onclick = async () => {
-      const title = $('#pTitle').value.trim();
-      const eventDate = $('#pDate').value;
-      if (!title || !eventDate) { note('제목과 날짜를 입력하세요.'); return; }
-      try {
-        const p = await api('/internal/admin/policy', { method: 'POST', body: {
-          title, eventDate, sourceUrl: $('#pUrl').value.trim() || null,
-        } });
-        note(`정책 일정 #${p.id} 등록됨`, true);
-        $('#pTitle').value = ''; $('#pUrl').value = '';
-        loadPolicy();
-      } catch (e) { note('정책 일정 등록 실패: ' + e.message); }
-    };
-
-    async function loadAnnQueue() {
-      try {
-        const rows = await api('/internal/admin/announcement?limit=20');
-        $('#annq tbody').innerHTML = rows.map((q) => `
-          <tr>
-            <td>${q.id}</td>
-            <td><span class="tag ${esc(q.status)}">${esc(q.status)}</span></td>
-            <td>${esc(q.title || '(제목 없음)')}</td>
-            <td class="muted">${esc(typeLabel(q.supplyType))}</td>
-            <td class="muted">${esc(q.guName || '—')}</td>
-            <td class="muted">${q.announcementId || '—'}</td>
-            <td class="muted">${esc(q.message || '—')}</td>
-            <td class="muted">${fmt(q.requestedAt)}</td>
-            <td>${q.status === 'DRAFT' ? `<button class="tiny secondary publish-ann" data-id="${q.id}">발행</button>` : '—'}</td>
-          </tr>`).join('');
-        document.querySelectorAll('.publish-ann').forEach((b) => {
-          b.onclick = async () => {
-            try {
-              const q = await api(`/internal/admin/announcement/${b.dataset.id}/publish`, { method: 'POST' });
-              note(`임시저장 #${q.id} 발행 대기열 등록`, true);
-              loadAnnQueue();
-            } catch (e) { note('임시저장 발행 실패: ' + e.message); }
-          };
-        });
-      } catch (e) { /* 토큰 없거나 오류 — 헬스 쪽 메시지로 충분 */ }
-    }
-
-    function annPayload() {
-      return {
-        title: $('#aTitle').value.trim() || null,
-        supplyType: $('#aType').value,
-        guName: $('#aGu').value.trim() || null,
-        dongName: $('#aDong').value.trim() || null,
-        applyStart: $('#aStart').value || null,
-        applyEnd: $('#aEnd').value || null,
-        winnerDate: $('#aWinner').value || null,
-        contractDate: $('#aContract').value || null,
-        sourceUrl: $('#aUrl').value.trim() || null,
-      };
-    }
-
-    function clearAnnForm() {
-      $('#aTitle').value = ''; $('#aGu').value = ''; $('#aDong').value = ''; $('#aUrl').value = '';
-      $('#aStart').value = ''; $('#aEnd').value = ''; $('#aWinner').value = ''; $('#aContract').value = '';
-    }
-
-    async function submitAnn(draft) {
-      const title = $('#aTitle').value.trim();
-      const guName = $('#aGu').value.trim();
-      if (!draft && (!title || !guName)) { note('발행하려면 제목과 자치구를 입력하세요.'); return; }
-      try {
-        const q = await api(`/internal/admin/announcement${draft ? '?draft=true' : ''}`, {
-          method: 'POST',
-          body: annPayload(),
-        });
-        note(draft ? `임시저장 #${q.id} 저장됨` : `공고 큐 #${q.id} 등록됨 (수집기 처리 대기)`, true);
-        clearAnnForm();
-        loadAnnQueue();
-      } catch (e) { note((draft ? '임시저장' : '공고 큐 등록') + ' 실패: ' + e.message); }
-    }
-
-    $('#saveDraft').onclick = () => submitAnn(true);
-    $('#addAnn').onclick = () => submitAnn(false);
-
-    $('#saveToken').onclick = () => {
-      sessionStorage.setItem(TOKEN_KEY, $('#token').value.trim());
-      note('토큰 저장됨', true);
-      loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnQueue();
-    };
-    $('#refreshHealth').onclick = () => { loadHealth(); loadLogs(); };
-
-    document.querySelectorAll('.run-collect').forEach((b) => {
-      b.onclick = async () => {
-        try {
-          const j = await api('/internal/admin/collect', { method: 'POST', body: { source: b.dataset.source } });
-          note(`수집 잡 #${j.id} (${j.source}) 큐잉됨`, true);
-          loadJobs();
-        } catch (e) { note('수집 큐잉 실패: ' + e.message); }
-      };
-    });
-
-    $('#runNotif').onclick = async () => {
-      try {
-        const r = await api('/internal/notifications/run-once', { method: 'POST' });
-        note(`알림 워커 실행됨 · processed=${r.processed}`, true);
-      } catch (e) { note('알림 워커 실행 실패: ' + e.message); }
-    };
-
-    if (getToken()) { loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnQueue(); }
-    setInterval(() => { loadJobs(); loadLogs(); loadAnnQueue(); }, 3000);
-  </script>
+  <script type="module" src="/app.mjs"></script>
 </body>
 </html>

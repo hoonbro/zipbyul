@@ -1,5 +1,6 @@
 package com.jipbyul.api.admin.dto;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.time.OffsetDateTime;
 
 public record CollectionJob(
@@ -9,4 +10,5 @@ public record CollectionJob(
         OffsetDateTime requestedAt,
         OffsetDateTime startedAt,
         OffsetDateTime finishedAt,
-        String message) {}
+        String message,
+        JsonNode resultJson) {}

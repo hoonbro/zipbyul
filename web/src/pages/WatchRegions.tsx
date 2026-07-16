@@ -142,7 +142,7 @@ function InterestManager({ prefs }: { prefs: Preferences }) {
     save.mutate({
       alertLevel: prefs.alertLevel,
       interestTypes: interests,
-      watchRegions: regions.map((guName) => ({ guName, bjdCode: null })),
+      watchRegions: regions.map((guName) => ({ guName })),
       txAlertOptin: prefs.txAlertOptin,
       dailyDigestEnabled: prefs.dailyDigestEnabled,
       dailyDigestTime: prefs.dailyDigestTime,
@@ -159,7 +159,7 @@ function InterestManager({ prefs }: { prefs: Preferences }) {
         <SectionLabel
           title="관심지역"
           count={`${regions.length}/3`}
-          desc="홈 요약 · 공고/실거래 기본 필터 · 알림 대상에 적용"
+          desc="선택한 자치구 전체가 홈 요약 · 공고/실거래 알림 대상에 적용"
         />
         <RegionPicker selected={regions} onChange={setRegions} />
       </section>

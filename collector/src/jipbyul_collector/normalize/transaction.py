@@ -3,6 +3,9 @@ import hashlib
 import logging
 from datetime import date, datetime
 
+from ..contract_enums import TRADE_TYPES, require_contract_value
+from .complex_registry import refresh_housing_complex
+
 logger = logging.getLogger(__name__)
 
 
@@ -27,6 +30,32 @@ def _parse_rgst_date(val: str | None) -> date | None:
         return None
 
 
+def transaction_fingerprint(
+    bjd_code: str,
+    complex_name: str | None,
+    area_m2: float | None,
+    contract_date: date,
+    floor: int | None,
+    price_manwon: int | None,
+    trade_type: str,
+) -> str:
+    """취소 응답에도 공통으로 남는 업무 필드 기반 원천 식별 fingerprint."""
+    return _make_hash(
+        bjd_code,
+        complex_name or "",
+        str(area_m2 or ""),
+        str(contract_date),
+        str(floor or ""),
+        str(price_manwon or ""),
+        trade_type,
+    )
+
+
+def _occurrence_hash(fingerprint: str, occurrence: int) -> str:
+    # occurrence=1은 V30까지의 dedup_hash와 완전히 같아야 기존 행과 충돌 갱신된다.
+    return fingerprint if occurrence == 1 else _make_hash(fingerprint, f"occurrence:{occurrence}")
+
+
 def upsert_transaction(
     conn,
     source_code: str,
@@ -49,24 +78,85 @@ def upsert_transaction(
     jibun: str | None = None,
     land_area_m2: float | None = None,  # 대지권면적(빌라 매매 landAr)
     monthly_rent_manwon: int | None = None,  # 월세액(월세만, price_manwon은 보증금)
+    source_item_key: str | None = None,
+    source_occurrence: int = 1,
+    cancelled: bool = False,
+    cancelled_at_str: str | None = None,
+    reconciliation_batch_id: int | None = None,
 ) -> bool:
     """
     Returns True if INSERT (신규 등록 → TRANSACTION_NEW 발행).
     """
+    require_contract_value("trade_type", trade_type, TRADE_TYPES)
     contract_date = date(contract_year, contract_month, contract_day)
     contract_month_str = f"{contract_year}-{contract_month:02d}"
 
-    dedup_hash = _make_hash(
+    fingerprint = transaction_fingerprint(
         bjd_code,
-        complex_name or "",
-        str(area_m2 or ""),
-        str(contract_date),
-        str(floor or ""),
-        str(price_manwon or ""),
+        complex_name,
+        area_m2,
+        contract_date,
+        floor,
+        price_manwon,
         trade_type,
     )
+    dedup_hash = _occurrence_hash(fingerprint, source_occurrence)
 
     registered_at = _parse_rgst_date(rgst_date_str)
+    cancelled_at = _parse_rgst_date(cancelled_at_str)
+
+    if cancelled:
+        # 동일 snapshot의 정상 행 또는 기존 적재 행 중 가장 낮은 미취소 occurrence를 갱신한다.
+        # 이미 같은 occurrence가 취소됐다면 재수집은 멱등 갱신으로 끝난다.
+        existing = conn.execute(
+            """
+            SELECT id, gu_name, complex_name, cancelled, cancelled_at
+            FROM real_estate_transactions
+            WHERE source_code = %s
+              AND source_item_key = %s
+              AND source_occurrence = %s
+            FOR UPDATE
+            """,
+            (source_code, source_item_key, source_occurrence),
+        ).fetchone()
+        if (
+            existing is not None
+            and existing["cancelled"]
+            and cancelled_at is not None
+            and existing["cancelled_at"] != cancelled_at
+        ):
+            # 같은 fingerprint의 별도 취소일이면 다음 미취소 occurrence를 찾는다.
+            existing = None
+        if existing is None:
+            existing = conn.execute(
+                """
+                SELECT id, gu_name, complex_name, cancelled, cancelled_at
+                FROM real_estate_transactions
+                WHERE source_code = %s
+                  AND cancelled = false
+                  AND (source_item_key = %s OR (source_item_key IS NULL AND dedup_hash = %s))
+                ORDER BY source_occurrence, id
+                LIMIT 1
+                FOR UPDATE
+                """,
+                (source_code, source_item_key, fingerprint),
+            ).fetchone()
+        if existing is not None:
+            conn.execute(
+                """
+                UPDATE real_estate_transactions
+                SET source_item_key = COALESCE(source_item_key, %s),
+                    source_status = 'CANCELLED',
+                    cancelled = true,
+                    cancelled_at = COALESCE(%s, cancelled_at),
+                    reconciliation_batch_id = %s,
+                    collected_at = now()
+                WHERE id = %s
+                """,
+                (source_item_key, cancelled_at, reconciliation_batch_id, existing["id"]),
+            )
+            refresh_housing_complex(conn, existing["gu_name"], existing["complex_name"])
+            return False
 
     row = conn.execute(
         """
@@ -74,19 +164,27 @@ def upsert_transaction(
             (source_code, bjd_code, gu_name, dong_name, complex_name,
              trade_type, area_m2, floor, price_manwon,
              contract_date, contract_month, registered_at, build_year, dedup_hash,
-             building_dong, dealing_type, jibun, land_area_m2, monthly_rent_manwon)
+             building_dong, dealing_type, jibun, land_area_m2, monthly_rent_manwon,
+             source_item_key, source_occurrence, source_status, cancelled, cancelled_at,
+             reconciliation_batch_id)
         VALUES
             (%s, %s, %s, %s, %s,
              %s, %s, %s, %s,
              %s, %s, %s, %s, %s,
-             %s, %s, %s, %s, %s)
+             %s, %s, %s, %s, %s,
+             %s, %s, %s, %s, %s,
+             %s)
         ON CONFLICT (dedup_hash) DO UPDATE
             SET build_year = EXCLUDED.build_year,
                 building_dong = EXCLUDED.building_dong,
                 dealing_type = EXCLUDED.dealing_type,
                 jibun = EXCLUDED.jibun,
                 land_area_m2 = EXCLUDED.land_area_m2,
-                monthly_rent_manwon = EXCLUDED.monthly_rent_manwon
+                monthly_rent_manwon = EXCLUDED.monthly_rent_manwon,
+                source_item_key = COALESCE(real_estate_transactions.source_item_key,
+                                           EXCLUDED.source_item_key),
+                reconciliation_batch_id = EXCLUDED.reconciliation_batch_id,
+                collected_at = now()
         RETURNING id, (xmax = 0) AS is_insert
         """,
         (
@@ -94,6 +192,9 @@ def upsert_transaction(
             trade_type, area_m2, floor, price_manwon,
             contract_date, contract_month_str, registered_at, build_year, dedup_hash,
             building_dong, dealing_type, jibun, land_area_m2, monthly_rent_manwon,
+            source_item_key, source_occurrence,
+            "CANCELLED" if cancelled else "ACTIVE", cancelled, cancelled_at,
+            reconciliation_batch_id,
         ),
     ).fetchone()
 
@@ -103,8 +204,10 @@ def upsert_transaction(
     tx_id     = row["id"]
     is_insert = row["is_insert"]
 
-    if is_insert:
+    if is_insert and not cancelled:
         emitter(conn, "TRANSACTION_NEW", "TRANSACTION", tx_id,
                 gu_name, bjd_code, 1, f"TX_NEW:{dedup_hash}")
 
-    return is_insert
+    refresh_housing_complex(conn, gu_name, complex_name)
+
+    return bool(is_insert and not cancelled)

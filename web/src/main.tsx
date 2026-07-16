@@ -6,6 +6,7 @@ import './index.css'
 import { queryClient } from './lib/queryClient'
 import { router } from './router'
 import AppBoot from './AppBoot'
+import PwaUpdatePrompt from './components/PwaUpdatePrompt'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -13,6 +14,7 @@ createRoot(document.getElementById('root')!).render(
       <AppBoot>
         <RouterProvider router={router} />
       </AppBoot>
+      <PwaUpdatePrompt />
     </QueryClientProvider>
   </StrictMode>,
 )

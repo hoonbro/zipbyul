@@ -21,8 +21,8 @@ export const INTEREST_TYPES: InterestTypeOption[] = [
   { code: 'POLICY_RATE', label: '정책·금리', available: true },
   { code: 'TRANSACTION', label: '실거래 등록', available: true },
   { code: 'HOUSE_PRICE_OUTLOOK', label: '집값 전망 심리', available: true },
-  { code: 'YOUTH_SAFE_HOUSE', label: '청년안심주택', available: true },
-  { code: 'LONG_TERM_JEONSE', label: '장기전세', available: true },
+  { code: 'YOUTH_SAFE_HOUSE', label: '청년안심주택', available: false },
+  { code: 'LONG_TERM_JEONSE', label: '장기전세', available: false },
 ]
 
 export interface AlertLevelOption {
@@ -52,6 +52,7 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   POLICY_ANNOUNCEMENT: '정책 발표',
   TRANSACTION_NEW: '실거래 등록',
   MARKET_INDEX_UPDATED: '집값전망 갱신',
+  NEWS_IMPORTANT: '주요 정책 뉴스',
 }
 
 export const TRADE_TYPE_LABELS: Record<string, string> = {

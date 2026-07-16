@@ -20,7 +20,7 @@ from jipbyul_collector.adapters.applyhome import (
     ApplyhomePblPvtRentAdapter,
     ApplyhomeUnrankedAdapter,
 )
-from jipbyul_collector.adapters.base import BaseAdapter
+from jipbyul_collector.adapters.base import BaseAdapter, CollectResult, FailureReason, psycopg_json
 from jipbyul_collector.adapters.ecos import EcosAdapter
 from jipbyul_collector.adapters.lh import LhNoticeAdapter
 from jipbyul_collector.adapters.molit import MolitAdapter
@@ -45,14 +45,28 @@ _ADAPTERS = {
 }
 
 
-def run_all(source_filter: str | None = None, trigger: str = "CRON") -> None:
+def run_all(source_filter: str | None = None, trigger: str = "CRON") -> CollectResult:
+    results = []
     with httpx.Client(timeout=30) as client:
         for name, cls in _ADAPTERS.items():
             if source_filter and source_filter not in name:
                 continue
             logger.info("▶ %s 시작", name)
-            cls(client).run_logged(trigger)
-            logger.info("✓ %s 완료", name)
+            result = cls(client).run_logged(trigger)
+            results.append(result)
+            logger.info("✓ %s 완료 status=%s", name, result.status)
+    if not results:
+        return CollectResult.build(
+            attempted_count=0,
+            fetched_count=0,
+            succeeded_count=0,
+            failed_count=0,
+            new_count=0,
+            failure_reasons=[
+                FailureReason("collect", source_filter, None, None, "INVALID_SOURCE_FILTER")
+            ],
+        )
+    return CollectResult.combine(results)
 
 
 def run_scheduled() -> None:
@@ -74,6 +88,8 @@ def run_scheduled() -> None:
     sched.add_job(lambda: run_all("ecos"),      CronTrigger(hour=9, minute=0))
     # 자체 지수(시장온도·전세온도) — 매주 월요일 10:00 (주간 실거래 반영)
     sched.add_job(run_indices, CronTrigger(day_of_week="mon", hour=10, minute=0))
+    # API 소유 알림 데이터(03:30) 다음에 Collector 소유 데이터를 정리한다.
+    sched.add_job(run_retention, CronTrigger(hour=3, minute=45), id="collector_retention")
 
     logger.info("스케줄러 시작 (Ctrl-C로 종료)")
     try:
@@ -109,16 +125,31 @@ def drain_collection_jobs() -> None:
 
     logger.info("▶ 수기 수집 잡 #%s (%s) 시작", job_id, source)
     try:
-        run_all(source, trigger="MANUAL")
-        status, message = "SUCCESS", None
+        result = run_all(source, trigger="MANUAL")
+        status = result.status
+        message = None if status == "SUCCESS" else (
+            f"{result.failed_count}/{result.attempted_count} scopes failed"
+        )
     except Exception as e:  # noqa: BLE001 — 잡 실패는 기록하고 스케줄러는 계속
-        status, message = "FAILED", str(e)[:500]
-        logger.exception("수기 수집 잡 #%s 실패", job_id)
+        status, message = "FAILED", type(e).__name__.upper()
+        result = CollectResult.build(
+            attempted_count=1,
+            fetched_count=0,
+            succeeded_count=0,
+            failed_count=1,
+            new_count=0,
+            failure_reasons=[FailureReason("collection_job", source, None, None, message)],
+        )
+        logger.error("수기 수집 잡 #%s 실패 error_code=%s", job_id, message)
 
     with get_conn() as conn:
         conn.execute(
-            "UPDATE collection_job SET status=%s, finished_at=now(), message=%s WHERE id=%s",
-            (status, message, job_id),
+            """
+            UPDATE collection_job
+            SET status=%s, finished_at=now(), message=%s, result_json=%s
+            WHERE id=%s
+            """,
+            (status, message, psycopg_json(result.as_json()), job_id),
         )
         conn.commit()
     logger.info("✓ 수기 수집 잡 #%s → %s", job_id, status)
@@ -192,7 +223,7 @@ def drain_manual_announcements() -> None:
         schedules = []
         if payload.get("applyStart") or payload.get("applyEnd"):
             schedules.append({
-                "event_type": "APPLICATION",
+                "schedule_type": "APPLICATION",
                 "starts_at": (
                     f"{payload['applyStart']}T00:00:00+09:00" if payload.get("applyStart") else None
                 ),
@@ -207,7 +238,7 @@ def drain_manual_announcements() -> None:
         ):
             if payload.get(field):
                 schedules.append({
-                    "event_type": event_type,
+                    "schedule_type": event_type,
                     "starts_at": f"{payload[field]}T00:00:00+09:00",
                     "label": label,
                 })
@@ -313,6 +344,13 @@ def run_indices() -> None:
     logger.info("✓ 자체 지수 산출 완료")
 
 
+def run_retention() -> None:
+    """Collector 소유 terminal event와 raw payload를 제한 배치로 정리한다."""
+    from jipbyul_collector.retention import run_collector_retention
+
+    run_collector_retention()
+
+
 def backfill_calendar() -> None:
     """외부 호출 없이 기존 housing_announcements 날짜 필드에서 calendar_items 재생성."""
     from jipbyul_collector.common.db import get_conn
@@ -334,6 +372,14 @@ def backfill_calendar() -> None:
     logger.info("calendar 백필 완료: 공고 %d건", len(rows))
 
 
+def backfill_complexes() -> None:
+    """외부 호출·이벤트 발행 없이 housing_complex 검색 레지스트리를 재계산한다."""
+    from jipbyul_collector.normalize.complex_registry import backfill_housing_complexes
+
+    count = backfill_housing_complexes()
+    logger.info("단지 레지스트리 백필 완료: %d개", count)
+
+
 def backfill_rent(months: int) -> None:
     """전월세 실거래 과거 N개월 백필 (이벤트 미발행 — 알림·피드 안전)."""
     with httpx.Client(timeout=30) as client:
@@ -352,6 +398,8 @@ def main() -> None:
     p.add_argument("--schedule", action="store_true", help="스케줄러 데몬 모드")
     p.add_argument("--backfill-calendar", action="store_true",
                    help="기존 공고에서 calendar_items 재생성 (외부 호출 없음)")
+    p.add_argument("--backfill-complexes", action="store_true",
+                   help="기존 실거래에서 단지 검색 레지스트리 재생성 (이벤트 미발행)")
     p.add_argument("--backfill-rent", type=int, metavar="MONTHS",
                    help="전월세 과거 N개월 백필 (예: 36 = 3년). 이벤트 미발행")
     p.add_argument("--backfill-tx", type=int, metavar="MONTHS",
@@ -360,10 +408,18 @@ def main() -> None:
                    help="--backfill-tx 대상 시/도 LAWD 접두사 (예: 41=경기). 생략 시 전체")
     p.add_argument("--indices", action="store_true",
                    help="자체 지수(시장온도·전세온도) 1회 산출")
+    p.add_argument("--retention", action="store_true",
+                   help="collector 소유 데이터 보존기간 작업 1회 실행")
     args = p.parse_args()
 
-    if args.indices:
+    if args.retention:
+        run_retention()
+        close_pool()
+    elif args.indices:
         run_indices()
+        close_pool()
+    elif args.backfill_complexes:
+        backfill_complexes()
         close_pool()
     elif args.backfill_tx:
         backfill_tx(args.backfill_tx, args.sido)

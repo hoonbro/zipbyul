@@ -190,7 +190,7 @@ function SettingsForm({ prefs }: { prefs: Preferences }) {
     save.mutate({
       alertLevel,
       interestTypes: prefs.interestTypes,
-      watchRegions: prefs.watchRegions.map((r) => ({ guName: r.guName, bjdCode: r.bjdCode })),
+      watchRegions: prefs.watchRegions.map((r) => ({ guName: r.guName })),
       txAlertOptin: txOptin,
       dailyDigestEnabled: digestOn,
       dailyDigestTime: orNull(digestTime),

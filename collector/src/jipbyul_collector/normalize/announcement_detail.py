@@ -5,6 +5,12 @@ from __future__ import annotations
 from psycopg.types.json import Jsonb
 
 from ..common.db import get_conn
+from ..contract_enums import (
+    ANNOUNCEMENT_SCHEDULE_TYPES,
+    PRESENTATION_TYPES,
+    RECRUITMENT_TYPES,
+    require_contract_value,
+)
 from .announcement import _make_hash
 
 
@@ -24,6 +30,14 @@ def replace_announcement_detail(
     eligibilities: list[dict] | None = None,
 ) -> None:
     """한 공고의 상세 하위 데이터를 원천 응답 기준으로 교체한다."""
+    require_contract_value("presentation_type", presentation_type, PRESENTATION_TYPES)
+    require_contract_value("recruitment_type", recruitment_type, RECRUITMENT_TYPES)
+    for schedule in schedules:
+        require_contract_value(
+            "announcement_schedule_type",
+            schedule.get("schedule_type"),
+            ANNOUNCEMENT_SCHEDULE_TYPES,
+        )
     with get_conn() as conn:
         ann = conn.execute(
             """
@@ -76,14 +90,14 @@ def replace_announcement_detail(
             conn.execute(
                 """
                 INSERT INTO announcement_schedule
-                    (announcement_id, event_type, starts_at, ends_at, label)
+                    (announcement_id, announcement_schedule_type, starts_at, ends_at, label)
                 VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (announcement_id, event_type) DO UPDATE SET
+                ON CONFLICT (announcement_id, announcement_schedule_type) DO UPDATE SET
                     starts_at=EXCLUDED.starts_at, ends_at=EXCLUDED.ends_at, label=EXCLUDED.label
                 """,
                 (
                     ann_id,
-                    schedule["event_type"],
+                    schedule["schedule_type"],
                     schedule.get("starts_at"),
                     schedule.get("ends_at"),
                     schedule.get("label"),

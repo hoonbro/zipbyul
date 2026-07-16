@@ -130,7 +130,7 @@ export default function Layout() {
       </header>
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-7xl px-[18px] pb-24 lg:px-8 lg:py-6 lg:pb-10">
+        <div className="mx-auto w-full max-w-7xl px-[18px] pb-[calc(68px+min(env(safe-area-inset-bottom),16px))] lg:px-8 lg:py-6 lg:pb-10">
           <StatusBanners />
           <Suspense fallback={<PageFallback />}>
             <Outlet />
@@ -139,7 +139,7 @@ export default function Layout() {
       </main>
 
       {/* 앱 하단 탭바 (lg 미만) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line-card bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line-card bg-bg/95 pb-[min(env(safe-area-inset-bottom),16px)] backdrop-blur-md lg:hidden">
         {appTabs.map(({ to, label, Icon, end }) => (
           <NavLink
             key={to}
@@ -147,12 +147,12 @@ export default function Layout() {
             end={end}
             className={({ isActive }) =>
               cx(
-                'flex h-16 flex-1 flex-col items-center justify-center gap-1',
+                'flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5',
                 isActive ? 'text-lime' : 'text-ghost',
               )
             }
           >
-            <Icon size={20} strokeWidth={1.8} />
+            <Icon size={19} strokeWidth={1.8} />
             <span className="text-[10px] font-bold">{label}</span>
           </NavLink>
         ))}

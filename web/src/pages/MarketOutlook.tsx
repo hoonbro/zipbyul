@@ -425,7 +425,7 @@ function OutlookAlertToggle() {
       interestTypes: v
         ? [...prefs.interestTypes, 'HOUSE_PRICE_OUTLOOK']
         : prefs.interestTypes.filter((t) => t !== 'HOUSE_PRICE_OUTLOOK'),
-      watchRegions: prefs.watchRegions.map((w) => ({ guName: w.guName, bjdCode: w.bjdCode })),
+      watchRegions: prefs.watchRegions.map((w) => ({ guName: w.guName })),
       txAlertOptin: prefs.txAlertOptin,
       dailyDigestEnabled: prefs.dailyDigestEnabled,
       dailyDigestTime: prefs.dailyDigestTime,

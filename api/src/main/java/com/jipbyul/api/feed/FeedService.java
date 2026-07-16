@@ -162,7 +162,7 @@ public class FeedService {
             return new UrgentEvent(c.id(), c.refId(), c.eventType(), c.title(), c.guName(),
                     c.eventDate(), s.dDay(), s.base(), s.stars(), c.sourceName(),
                     c.supplyType(),
-                    m != null ? m.priceCap() : c.priceCap(),
+                    choosePriceCap(m, c.priceCap()),
                     m != null ? m.representativeGrade() : null,
                     best != null ? best.houseType() : null,
                     best != null ? best.marginManwon() : null,
@@ -236,6 +236,10 @@ public class FeedService {
 
     private int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    static Boolean choosePriceCap(AnnouncementMargin margin, Boolean fallback) {
+        return margin != null ? Boolean.valueOf(margin.priceCap()) : fallback;
     }
 
     private record Candidate(long id, long refId, String eventType, String guName,

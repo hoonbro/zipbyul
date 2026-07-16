@@ -10,10 +10,11 @@ interface ErrorStateProps {
   /** ERR 코드 — Mono 표기 (예: 'ERR 500') */
   code?: string
   onRetry?: () => void
+  retryLabel?: string
   className?: string
 }
 
-export function ErrorState({ icon, title, description, code, onRetry, className }: ErrorStateProps) {
+export function ErrorState({ icon, title, description, code, onRetry, retryLabel = '다시 시도', className }: ErrorStateProps) {
   return (
     <div className={cx('flex flex-col items-center gap-3 py-12 text-center', className)}>
       <IconBox size={48} tone="error">
@@ -26,7 +27,7 @@ export function ErrorState({ icon, title, description, code, onRetry, className 
       </div>
       {onRetry && (
         <Button variant="secondary" onClick={onRetry} className="mt-1">
-          다시 시도
+          {retryLabel}
         </Button>
       )}
     </div>

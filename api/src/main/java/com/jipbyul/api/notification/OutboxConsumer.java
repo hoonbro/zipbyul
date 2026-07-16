@@ -2,13 +2,13 @@ package com.jipbyul.api.notification;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** 폴링 워커. notification.consumer.enabled=true 일 때만 활성. */
 @Component
-@ConditionalOnProperty(name = "notification.consumer.enabled", havingValue = "true")
+@ConditionalOnExpression("${notification.consumer.enabled:true} and not ${notification.fanout-v2.enabled:false}")
 public class OutboxConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxConsumer.class);

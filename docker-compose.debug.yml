@@ -1,0 +1,9 @@
+# 로컬 인프라 디버깅 전용. 기본 compose와 함께 명시적으로 사용할 때만
+# PostgreSQL/API를 loopback에 공개한다.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${DEBUG_POSTGRES_PORT:-5432}:5432"
+  api:
+    ports:
+      - "127.0.0.1:${DEBUG_API_PORT:-8080}:8080"

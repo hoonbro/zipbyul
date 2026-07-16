@@ -2,9 +2,9 @@ import { useState } from 'react'
 import {
   isPushConfigured,
   isPushRegistered,
+  PUSH_STATUS_TEXT,
   registerPush,
   unregisterPush,
-  type PushResult,
 } from '../lib/firebase'
 import { isIos, isStandalone } from '../lib/platform'
 
@@ -12,14 +12,6 @@ type Permission = 'default' | 'granted' | 'denied' | 'unsupported'
 
 function readPermission(): Permission {
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-}
-
-const REASON_TEXT: Record<Exclude<PushResult, { ok: true }>['reason'], string> = {
-  'config-missing': '푸시 설정이 아직 준비되지 않았습니다.',
-  unsupported: '이 브라우저에서는 푸시를 지원하지 않습니다.',
-  denied: '알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.',
-  'no-token': '토큰 발급에 실패했습니다.',
-  error: '알림 설정 중 오류가 발생했습니다.',
 }
 
 export default function PushSetup() {
@@ -36,7 +28,7 @@ export default function PushSetup() {
     const result = await registerPush()
     setPermission(readPermission())
     setRegistered(isPushRegistered())
-    setMsg(result.ok ? '알림이 켜졌습니다.' : REASON_TEXT[result.reason])
+    setMsg(result.ok ? '알림이 켜졌습니다.' : PUSH_STATUS_TEXT[result.status])
     setBusy(false)
   }
 
@@ -58,13 +50,13 @@ export default function PushSetup() {
       <h2 className="mb-1.5 text-sm font-bold text-ink-2">기기 푸시</h2>
 
       {!isPushConfigured() ? (
-        <p className="text-xs text-faint">이 기기의 WebPush 연결을 준비 중입니다.</p>
+        <p className="text-xs text-down">{PUSH_STATUS_TEXT.PROVIDER_ERROR}</p>
       ) : iosNeedsInstall ? (
         <p className="text-xs text-muted">
           iPhone은 공유 → <b className="text-ink-2">홈 화면에 추가</b> 후 앱을 열면 알림을 받을 수 있어요.
         </p>
       ) : permission === 'denied' ? (
-        <p className="text-xs text-down">{REASON_TEXT.denied}</p>
+        <p className="text-xs text-down">{PUSH_STATUS_TEXT.DENIED}</p>
       ) : registered ? (
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-lime">알림이 켜져 있어요</span>

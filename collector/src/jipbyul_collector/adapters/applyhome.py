@@ -14,6 +14,7 @@ from ..common.regions import active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
 from ..normalize.announcement_unit import upsert_units
+from ..normalize.complex_registry import normalize_complex_name
 from .base import BaseAdapter
 
 logger = logging.getLogger(__name__)
@@ -135,7 +136,7 @@ class ApplyhomeAptAdapter(BaseAdapter):
         unit_count = _collect_units(self.client, _APT_MDL_URL, self.source_code, scoped_pnos)
         logger.info("[%s] 대상지역 %d/%d건 upsert (신규 %d), 주택형 %d건",
                     self.source_code, len(scoped_items), len(items), count, unit_count)
-        self.record_collect_stats(len(scoped_items), count)
+        self.record_collect_stats(len(items), count, len(items) - len(scoped_items))
         return count
 
 
@@ -179,17 +180,25 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
         unit_count = _collect_units(self.client, _UNRANKED_MDL_URL, self.source_code, scoped_pnos)
         logger.info("[%s] 대상지역 %d/%d건 (신규 %d), 주택형 %d건",
                     self.source_code, len(scoped_items), len(items), count, unit_count)
-        self.record_collect_stats(len(scoped_items), count)
+        self.record_collect_stats(len(items), count, len(items) - len(scoped_items))
         return count
 
 
-def _pblpvtrent_fields(item: dict, gu_names: tuple[str, ...]) -> dict:
+def _is_youth_safe_house(item: dict) -> bool:
+    evidence = " ".join(str(item.get(key) or "") for key in (
+        "HOUSE_NM", "BSNS_MBY_NM", "HSSPLY_ADRES", "ETC_HSHLDCO",
+    ))
+    return any(keyword in evidence for keyword in ("청년안심주택", "역세권청년주택"))
+
+
+def _pblpvtrent_fields(item: dict, gu_names: tuple[str, ...]) -> dict | None:
     """공공지원민간임대 한 행 → upsert_announcement 인자(dict). 순수 함수(테스트용).
 
-    HOUSE_SECD_NM은 전부 '공공지원민간임대'. 청년안심주택은 그 부분집합이라
-    가장 근접한 관심유형인 YOUTH_SAFE_HOUSE로 묶는다(부록 A 매핑 규칙).
-    임대라 분양가상한제·주택형(Mdl)은 적재하지 않는다.
+    명시적인 청년안심주택/역세권청년주택 근거가 있는 행만 매핑한다.
+    일반 공공지원민간임대는 별도 supply type 계약 전까지 정규화하지 않는다.
     """
+    if not _is_youth_safe_house(item):
+        return None
     return {
         "source_ref_id": item["PBLANC_NO"],
         "pblanc_no":     item.get("PBLANC_NO"),
@@ -224,19 +233,26 @@ class ApplyhomePblPvtRentAdapter(BaseAdapter):
             for payload in raw_pages:
                 self.save_raw(conn, payload)
         scoped_items = [i for i in items if _in_scope(i)]
+        gu_names = active_gu_names()
+        classified_items = [
+            (item, fields)
+            for item in scoped_items
+            if (fields := _pblpvtrent_fields(item, gu_names)) is not None
+        ]
         count = 0
-        for item in scoped_items:
+        for item, fields in classified_items:
             is_new = upsert_announcement(
                 source_code = self.source_code,
                 bjd_code    = None,
                 emitter     = self.emit_event,
-                **_pblpvtrent_fields(item, active_gu_names()),
+                **fields,
             )
             if is_new:
                 count += 1
-        logger.info("[%s] 대상지역 %d/%d건 upsert (신규 %d)",
-                    self.source_code, len(scoped_items), len(items), count)
-        self.record_collect_stats(len(scoped_items), count)
+        excluded = len(items) - len(classified_items)
+        logger.info("[%s] 대상지역 %d/%d건, 분류 제외 %d건 (신규 %d)",
+                    self.source_code, len(scoped_items), len(items), excluded, count)
+        self.record_collect_stats(len(items), count, excluded)
         return count
 
 
@@ -263,10 +279,7 @@ def _dong_from_addr(addr: str | None) -> str | None:
 
 def _complex_norm(name: str | None) -> str | None:
     """단지명 정규화 — 공백·괄호·숫자·'차' 제거. V10 함수형 인덱스 규칙과 동일."""
-    if not name:
-        return None
-    norm = re.sub(r"[\s()0-9차]", "", name)
-    return norm or None
+    return normalize_complex_name(name)
 
 
 def _price_cap(item: dict) -> bool | None:

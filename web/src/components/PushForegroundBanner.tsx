@@ -14,7 +14,7 @@ const DEBUG_EVENT = 'zipbyul:foreground-message'
 
 /**
  * T2 포그라운드 알림 배너 — 앱 사용 중 FCM 수신 시 상단에 5초 표시.
- * 뱃지=notification.title(카테고리) / 본문=notification.body / 탭 시 data.link 딥링크(없으면 알림함).
+ * 뱃지=notification.title(카테고리) / 본문=notification.body / 탭 시 홈으로 이동.
  * 이전 배너는 백엔드에서 IN_APP 알림함에 이미 적재되므로 최신 1개만 표시한다.
  */
 export default function PushForegroundBanner() {
@@ -45,7 +45,7 @@ export default function PushForegroundBanner() {
       show({
         category: detail.category ?? '집별 알림',
         title: detail.title ?? '테스트 알림입니다',
-        link: detail.link ?? '/notifications',
+        link: detail.link ?? '/',
       })
     }
     if (import.meta.env.DEV) {
@@ -55,7 +55,7 @@ export default function PushForegroundBanner() {
         show({
           category: params.get('t2Category') ?? '청약 알림',
           title: params.get('t2Title') ?? '마포 행복주택 3차, 내일 18:00 마감',
-          link: params.get('t2Link') ?? '/notifications',
+          link: params.get('t2Link') ?? '/',
         })
       }
     }
@@ -75,7 +75,7 @@ export default function PushForegroundBanner() {
 
   const go = () => {
     setToast(null)
-    navigate(toast.link ?? '/notifications')
+    navigate('/')
   }
 
   return (

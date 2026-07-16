@@ -1,5 +1,8 @@
 package com.jipbyul.api.admin;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jipbyul.api.admin.dto.CollectJobLog;
 import com.jipbyul.api.admin.dto.CollectionJob;
 import com.jipbyul.api.common.ApiException;
@@ -25,9 +28,11 @@ public class CollectionJobController {
     private static final Set<String> ALLOWED = Set.of("applyhome", "lh", "molit", "ecos");
 
     private final JdbcClient jdbcClient;
+    private final ObjectMapper objectMapper;
 
-    public CollectionJobController(JdbcClient jdbcClient) {
+    public CollectionJobController(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping
@@ -40,23 +45,23 @@ public class CollectionJobController {
         return jdbcClient.sql("""
                 INSERT INTO collection_job (source, status)
                 VALUES (:source, 'PENDING')
-                RETURNING id, source, status, requested_at, started_at, finished_at, message
+                RETURNING id, source, status, requested_at, started_at, finished_at, message, result_json
                 """)
                 .param("source", source)
-                .query(CollectionJobController::map)
+                .query(this::map)
                 .single();
     }
 
     @GetMapping("/jobs")
     public List<CollectionJob> jobs(@RequestParam(defaultValue = "20") int limit) {
         return jdbcClient.sql("""
-                SELECT id, source, status, requested_at, started_at, finished_at, message
+                SELECT id, source, status, requested_at, started_at, finished_at, message, result_json
                 FROM collection_job
                 ORDER BY requested_at DESC
                 LIMIT :limit
                 """)
                 .param("limit", Math.min(Math.max(limit, 1), 100))
-                .query(CollectionJobController::map)
+                .query(this::map)
                 .list();
     }
 
@@ -65,7 +70,8 @@ public class CollectionJobController {
     public List<CollectJobLog> logs(@RequestParam(defaultValue = "30") int limit) {
         return jdbcClient.sql("""
                 SELECT id, source_code, status, trigger, fetched_count, new_count,
-                       duplicate_count, failure_reason, started_at, finished_at
+                       duplicate_count, attempted_count, succeeded_count, failed_count,
+                       excluded_count, failure_reasons, failure_reason, started_at, finished_at
                 FROM collect_job_log
                 ORDER BY started_at DESC
                 LIMIT :limit
@@ -79,13 +85,18 @@ public class CollectionJobController {
                         (Integer) rs.getObject("fetched_count"),
                         (Integer) rs.getObject("new_count"),
                         (Integer) rs.getObject("duplicate_count"),
+                        rs.getInt("attempted_count"),
+                        rs.getInt("succeeded_count"),
+                        rs.getInt("failed_count"),
+                        rs.getInt("excluded_count"),
+                        json(rs, "failure_reasons"),
                         rs.getString("failure_reason"),
                         rs.getObject("started_at", OffsetDateTime.class),
                         rs.getObject("finished_at", OffsetDateTime.class)))
                 .list();
     }
 
-    private static CollectionJob map(ResultSet rs, int rowNum) throws SQLException {
+    private CollectionJob map(ResultSet rs, int rowNum) throws SQLException {
         return new CollectionJob(
                 rs.getLong("id"),
                 rs.getString("source"),
@@ -93,7 +104,20 @@ public class CollectionJobController {
                 rs.getObject("requested_at", OffsetDateTime.class),
                 rs.getObject("started_at", OffsetDateTime.class),
                 rs.getObject("finished_at", OffsetDateTime.class),
-                rs.getString("message"));
+                rs.getString("message"),
+                json(rs, "result_json"));
+    }
+
+    private JsonNode json(ResultSet rs, String column) throws SQLException {
+        String value = rs.getString(column);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return objectMapper.readTree(value);
+        } catch (JsonProcessingException e) {
+            throw new SQLException("invalid JSON in " + column, e);
+        }
     }
 
     public record CollectCommand(String source) {}

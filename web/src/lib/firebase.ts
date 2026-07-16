@@ -20,8 +20,14 @@ const firebaseConfig = {
 }
 
 export type PushResult =
-  | { ok: true; token: string }
-  | { ok: false; reason: 'config-missing' | 'unsupported' | 'denied' | 'no-token' | 'error' }
+  | { ok: true; status: 'CONFIGURED'; token: string }
+  | { ok: false; status: 'UNSUPPORTED' | 'DENIED' | 'PROVIDER_ERROR' }
+
+export const PUSH_STATUS_TEXT: Record<Exclude<PushResult, { ok: true }>['status'], string> = {
+  UNSUPPORTED: '이 브라우저에서는 푸시를 지원하지 않습니다.',
+  DENIED: '알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.',
+  PROVIDER_ERROR: '푸시 제공자 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+}
 
 /** 웹 푸시 환경설정(Firebase config + VAPID 공개키)이 채워졌는지. */
 export function isPushConfigured(): boolean {
@@ -51,17 +57,17 @@ async function getMessagingIfSupported(): Promise<Messaging | null> {
  */
 export async function registerPush(): Promise<PushResult> {
   if (!isPushConfigured()) {
-    return { ok: false, reason: 'config-missing' }
+    return { ok: false, status: 'PROVIDER_ERROR' }
   }
   const m = await getMessagingIfSupported()
   if (!m) {
     // FCM 미지원(iOS PWA 등) → 표준 WebPush 폴백
-    return supportsWebPush() ? subscribeWebPush() : { ok: false, reason: 'unsupported' }
+    return supportsWebPush() ? subscribeWebPush() : { ok: false, status: 'UNSUPPORTED' }
   }
   try {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') {
-      return { ok: false, reason: 'denied' }
+      return { ok: false, status: 'DENIED' }
     }
     const swReg = await navigator.serviceWorker.register('/firebase-push/firebase-messaging-sw.js')
     const token = await getToken(m, {
@@ -69,7 +75,7 @@ export async function registerPush(): Promise<PushResult> {
       serviceWorkerRegistration: swReg,
     })
     if (!token) {
-      return { ok: false, reason: 'no-token' }
+      return { ok: false, status: 'PROVIDER_ERROR' }
     }
     const device = await apiFetch<DeviceResponse>('/v1/devices', {
       method: 'POST',
@@ -77,9 +83,9 @@ export async function registerPush(): Promise<PushResult> {
       withAnonymousId: true,
     })
     localStorage.setItem(DEVICE_ID_KEY, String(device.id))
-    return { ok: true, token }
+    return { ok: true, status: 'CONFIGURED', token }
   } catch {
-    return { ok: false, reason: 'error' }
+    return { ok: false, status: 'PROVIDER_ERROR' }
   }
 }
 
@@ -110,14 +116,14 @@ async function subscribeWebPush(): Promise<PushResult> {
   try {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') {
-      return { ok: false, reason: 'denied' }
+      return { ok: false, status: 'DENIED' }
     }
     const reg = await navigator.serviceWorker.register('/webpush/webpush-sw.js', {
       scope: '/webpush/',
     })
     const { publicKey } = await apiFetch<{ publicKey: string }>('/v1/push/vapid-public-key')
     if (!publicKey) {
-      return { ok: false, reason: 'config-missing' }
+      return { ok: false, status: 'PROVIDER_ERROR' }
     }
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
@@ -125,7 +131,7 @@ async function subscribeWebPush(): Promise<PushResult> {
     })
     const json = sub.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-      return { ok: false, reason: 'no-token' }
+      return { ok: false, status: 'PROVIDER_ERROR' }
     }
     const device = await apiFetch<DeviceResponse>('/v1/devices', {
       method: 'POST',
@@ -138,9 +144,9 @@ async function subscribeWebPush(): Promise<PushResult> {
       withAnonymousId: true,
     })
     localStorage.setItem(DEVICE_ID_KEY, String(device.id))
-    return { ok: true, token: json.endpoint }
+    return { ok: true, status: 'CONFIGURED', token: json.endpoint }
   } catch {
-    return { ok: false, reason: 'error' }
+    return { ok: false, status: 'PROVIDER_ERROR' }
   }
 }
 

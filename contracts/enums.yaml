@@ -26,6 +26,14 @@ event_type:       # 이벤트/알림 + 캘린더 단계
   - { code: POLICY_ANNOUNCEMENT,  label: 정책 발표,          mvp: false }
   - { code: NEWS_IMPORTANT,       label: 주요 정책 뉴스,      mvp: false }
 
+announcement_schedule_type: # 공고 원천 일정. domain event_type과 별도 계약
+  - APPLICATION
+  - DOCUMENT_RESULT
+  - DOCUMENT_SUBMIT
+  - WINNER_ANNOUNCEMENT
+  - CONTRACT
+  - HOUSE_VIEW
+
 supply_type:      # 공급유형
   - { code: PRIVATE_SALE,    label: 민간분양 }
   - { code: UNRANKED,        label: 무순위·잔여세대 }
@@ -61,9 +69,15 @@ index_code:       # 지표
 source_grade:           [A, B, C]
 collect_type:           [API, RSS, CRAWL, MANUAL, SEED]
 anonymous_user_status:  [ACTIVE, MERGED, DELETED]
-domain_event_status:    [NEW, CLAIMED, DONE, FAILED]
+domain_event_status:    [NEW, CLAIMED, DONE, FAILED, CANCELLED]
+domain_event_milestone: [D3, D1, D0, ON_DATE]
 notification_status:    [SENT, FAILED, SKIPPED, DEDUPED]
 notification_channel:   [PUSH, IN_APP, DIGEST]
+notification_delivery_status: [PENDING, CLAIMED, RETRY_WAIT, SENT, FAILED, CANCELLED]
+notification_inbox_state:      [UNREAD, READ]
+push_outcome:                  [SUCCESS, RETRYABLE, PERMANENT_DEVICE, CONFIGURATION]
+push_setup_status:             [CONFIGURED, UNSUPPORTED, DENIED, PROVIDER_ERROR]
+collection_status:             [SUCCESS, PARTIAL, FAILED]
 
 timezone: Asia/Seoul   # 저장 timestamptz, 표시/D-day/방해금지/요약 계산은 KST
 

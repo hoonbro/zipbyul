@@ -14,16 +14,60 @@ jobs:
       collector: ${{ steps.filter.outputs.collector }}
       web: ${{ steps.filter.outputs.web }}
       db: ${{ steps.filter.outputs.db }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      integration: ${{ steps.filter.outputs.integration }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: |
-            api: ['api/**']
-            collector: ['collector/**']
+            api: ['api/**', 'db/**']
+            collector: ['collector/**', 'db/**']
             web: ['web/**', 'contracts/**']
             db: ['db/**']
+            contracts:
+              - 'contracts/**'
+              - 'api/src/main/java/**'
+              - 'collector/src/**'
+              - 'web/src/**'
+              - '.github/workflows/ci.yml'
+            integration:
+              - 'api/**'
+              - 'web/**'
+              - 'db/**'
+              - 'docker-compose*.yml'
+              - 'scripts/compose_smoke.sh'
+              - '.github/workflows/ci.yml'
+
+  contracts:
+    needs: changes
+    if: ${{ needs.changes.outputs.contracts == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: contracts/requirements-dev.txt
+      - name: install contract validator
+        run: pip install -r contracts/requirements-dev.txt
+      - name: lint contract validator
+        run: ruff check contracts
+      - name: validate OpenAPI, Spring routes, and enum bindings
+        run: python -m pytest -q contracts/tests
+
+  integration:
+    needs: changes
+    if: ${{ needs.changes.outputs.integration == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: prepare non-secret smoke environment
+        run: cp .env.example .env
+      - name: compose serving smoke
+        run: bash scripts/compose_smoke.sh
 
   api:
     needs: changes

@@ -25,6 +25,7 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: string
   body?: unknown
+  signal?: AbortSignal
   /** true면 X-Anonymous-Id 헤더 부착 (비회원 식별 필요한 엔드포인트). */
   withAnonymousId?: boolean
 }
@@ -45,6 +46,7 @@ export async function apiFetch<T>(path: string, opts: RequestOptions = {}): Prom
     method: opts.method ?? 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
   })
 
   if (res.status === 204) {

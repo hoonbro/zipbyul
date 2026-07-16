@@ -68,7 +68,7 @@ public class WatchService {
 
         long recentTxCount = jdbcClient.sql("""
                 SELECT count(*) FROM real_estate_transactions
-                WHERE gu_name = :gu AND first_seen_at >= :since
+                WHERE cancelled = false AND gu_name = :gu AND first_seen_at >= :since
                 """)
                 .param("gu", guName)
                 .param("since", today.minusDays(RECENT_TX_DAYS).atStartOfDay(Times.KST).toOffsetDateTime())
@@ -99,14 +99,15 @@ public class WatchService {
     private ComplexSummaryItem complexSummaryOf(Watched w, LocalDate today, java.time.OffsetDateTime since) {
         long recentTxCount = jdbcClient.sql(("""
                 SELECT count(*) FROM real_estate_transactions
-                WHERE gu_name = :gu AND %s = :norm AND first_seen_at >= :since
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm AND first_seen_at >= :since
                 """).formatted(NORM))
                 .param("gu", w.guName()).param("norm", w.complexNorm()).param("since", since)
                 .query(Long.class).single();
 
         var latest = jdbcClient.sql(("""
                 SELECT price_manwon, contract_date FROM real_estate_transactions
-                WHERE gu_name = :gu AND %s = :norm AND trade_type = 'SALE' AND price_manwon IS NOT NULL
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm
+                  AND trade_type = 'SALE' AND price_manwon IS NOT NULL
                 ORDER BY contract_date DESC LIMIT 1
                 """).formatted(NORM))
                 .param("gu", w.guName()).param("norm", w.complexNorm())

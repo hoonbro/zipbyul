@@ -24,6 +24,8 @@ export default function WebFirstVisitOnboarding({ onDismiss }: WebFirstVisitOnbo
         alertLevel: DEFAULT_ALERT_LEVEL,
         interestTypes: interests,
         watchRegions: regions.map((guName) => ({ guName })),
+        dndStart: '22:00',
+        dndEnd: '08:00',
       },
       { onSuccess: onDismiss },
     )
@@ -50,7 +52,7 @@ export default function WebFirstVisitOnboarding({ onDismiss }: WebFirstVisitOnbo
             집 기회만 골라 봅니다
           </h1>
           <p className="mt-2 max-w-[560px] text-[13px] leading-relaxed text-muted">
-            서울 · 경기에서 관심지역을 고르면 공고 · 접수 마감 · 실거래를 그 기준으로 보여드려요.
+            서울 · 경기에서 자치구를 고르면 그 자치구 전체의 공고 · 접수 마감 · 실거래를 보여드려요.
             이 브라우저에만 저장되는 익명 ID로 시작합니다.
           </p>
 

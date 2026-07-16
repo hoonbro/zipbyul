@@ -15,13 +15,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * 단지 검색 — 단지 레지스트리가 없어 실거래(real_estate_transactions)에서 DISTINCT 단지를 도출한다.
- * complex_norm 정규화는 V10 함수형 인덱스/안전마진 매칭과 동일 규칙(공백·괄호·숫자·'차' 제거).
+ * 단지 검색은 collector가 관리하는 housing_complex registry만 읽는다.
+ * 상세·추이는 canonical (gu_name, complex_norm) key로 실거래를 조회한다.
  */
 @Service
 public class ComplexService {
 
-    private static final int LIMIT = 30;
+    private static final int LIMIT = 20;
     private static final int SUGGEST_LIMIT = 5;
     private static final int TREND_MONTHS = 12;   // 매매 추이 창
     private static final int SUMMARY_MONTHS = 6;  // 평형대 요약(전세가율·갭) 창
@@ -43,70 +43,61 @@ public class ComplexService {
     }
 
     public ComplexSearchResponse search(String guName, String query) {
-        boolean hasGu = guName != null && !guName.isBlank();
-        String term = query == null ? "" : query.trim();
-        String guFilter = hasGu ? " AND gu_name = :gu" : "";
-
+        String term = query.trim();
+        String normalized = normalize(term);
         var spec = jdbcClient.sql("""
-                SELECT %s AS complex_norm,
-                       max(complex_name) AS display_name,
-                       gu_name,
-                       max(dong_name) AS dong_name,
-                       max(build_year) AS build_year,
-                       count(*) AS tx_count,
-                       max(contract_date) AS last_contract_date,
-                       (array_agg(price_manwon ORDER BY contract_date DESC)
-                            FILTER (WHERE trade_type = 'SALE' AND price_manwon IS NOT NULL))[1] AS latest_sale_price
-                FROM real_estate_transactions
-                WHERE complex_name IS NOT NULL
-                  AND %s <> ''
-                  AND complex_name ILIKE :like
-                """.formatted(NORM, NORM) + guFilter + """
-
-                GROUP BY 1, gu_name
-                ORDER BY tx_count DESC
+                SELECT complex_norm, display_name, gu_name, dong_name, build_year,
+                       transaction_count AS tx_count, last_contract_date,
+                       latest_sale_price_manwon AS latest_sale_price
+                FROM housing_complex
+                WHERE gu_name=:gu
+                  AND (display_name ILIKE :like
+                       OR (:hasNormalizedTerm AND complex_norm ILIKE :normalizedLike))
+                ORDER BY CASE WHEN display_name ILIKE :prefix THEN 0 ELSE 1 END,
+                         GREATEST(similarity(display_name, :term),
+                                  similarity(complex_norm, :normalized)) DESC,
+                         transaction_count DESC, last_contract_date DESC NULLS LAST
                 LIMIT %d
                 """.formatted(LIMIT))
-                .param("like", "%" + term + "%");
-        if (hasGu) {
-            spec = spec.param("gu", guName);
-        }
+                .param("gu", guName)
+                .param("like", "%" + term + "%")
+                .param("hasNormalizedTerm", !normalized.isEmpty())
+                .param("normalizedLike", "%" + normalized + "%")
+                .param("prefix", term + "%")
+                .param("term", term)
+                .param("normalized", normalized);
         List<ComplexSearchItem> items = withActiveAnnouncements(spec.query(this::mapSearchItem).list());
 
         List<ComplexSearchItem> suggestions = List.of();
-        if (items.isEmpty() && !term.isEmpty()) {
-            suggestions = suggest(guName, term, guFilter);
+        if (items.isEmpty()) {
+            suggestions = suggest(guName, term, normalized);
         }
         return new ComplexSearchResponse(items, suggestions);
     }
 
     /** E2 "혹시 이 단지인가요?" — pg_trgm 유사도 기반 제안 (V22). */
-    private List<ComplexSearchItem> suggest(String guName, String term, String guFilter) {
+    private List<ComplexSearchItem> suggest(String guName, String term, String normalized) {
         var spec = jdbcClient.sql("""
-                SELECT %s AS complex_norm,
-                       max(complex_name) AS display_name,
-                       gu_name,
-                       max(dong_name) AS dong_name,
-                       max(build_year) AS build_year,
-                       count(*) AS tx_count,
-                       max(contract_date) AS last_contract_date,
-                       (array_agg(price_manwon ORDER BY contract_date DESC)
-                            FILTER (WHERE trade_type = 'SALE' AND price_manwon IS NOT NULL))[1] AS latest_sale_price
-                FROM real_estate_transactions
-                WHERE complex_name IS NOT NULL
-                  AND %s <> ''
-                """.formatted(NORM, NORM) + guFilter + """
-
-                GROUP BY 1, gu_name
-                HAVING similarity(max(complex_name), :term) >= 0.2
-                ORDER BY similarity(max(complex_name), :term) DESC, count(*) DESC
+                SELECT complex_norm, display_name, gu_name, dong_name, build_year,
+                       transaction_count AS tx_count, last_contract_date,
+                       latest_sale_price_manwon AS latest_sale_price
+                FROM housing_complex
+                WHERE gu_name=:gu
+                  AND GREATEST(similarity(display_name, :term),
+                               similarity(complex_norm, :normalized)) >= 0.2
+                ORDER BY GREATEST(similarity(display_name, :term),
+                                  similarity(complex_norm, :normalized)) DESC,
+                         transaction_count DESC
                 LIMIT %d
                 """.formatted(SUGGEST_LIMIT))
-                .param("term", term);
-        if (guName != null && !guName.isBlank()) {
-            spec = spec.param("gu", guName);
-        }
+                .param("gu", guName)
+                .param("term", term)
+                .param("normalized", normalized);
         return withActiveAnnouncements(spec.query(this::mapSearchItem).list());
+    }
+
+    private static String normalize(String term) {
+        return term.replaceAll("[\\s()0-9차]", "");
     }
 
     private ComplexSearchItem mapSearchItem(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
@@ -115,7 +106,7 @@ public class ComplexService {
                 rs.getString("display_name"),
                 rs.getString("gu_name"),
                 rs.getString("dong_name"),
-                (Integer) rs.getObject("build_year"),
+                rs.getObject("build_year", Integer.class),
                 rs.getLong("tx_count"),
                 rs.getObject("last_contract_date", LocalDate.class),
                 (Long) rs.getObject("latest_sale_price"),
@@ -169,7 +160,7 @@ public class ComplexService {
                        max(build_year) AS build_year, count(*) AS n,
                        count(*) FILTER (WHERE contract_date >= :recentSince) AS recent_n
                 FROM real_estate_transactions
-                WHERE gu_name = :gu AND %s = :norm
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm
                 """).formatted(NORM))
                 .param("gu", guName).param("norm", complexNorm)
                 .param("recentSince", Times.today().minusMonths(SUMMARY_MONTHS))
@@ -191,7 +182,7 @@ public class ComplexService {
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY price_manwon)::bigint AS median,
                        count(*) AS cnt
                 FROM real_estate_transactions
-                WHERE gu_name = :gu AND %s = :norm
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm
                   AND trade_type = 'SALE' AND price_manwon IS NOT NULL AND area_m2 IS NOT NULL
                   AND contract_date >= :since
                 GROUP BY band, contract_month
@@ -215,7 +206,7 @@ public class ComplexService {
                            percentile_cont(0.5) WITHIN GROUP (ORDER BY price_manwon)::bigint AS med,
                            count(*) AS cnt
                     FROM real_estate_transactions
-                    WHERE gu_name = :gu AND %s = :norm
+                    WHERE cancelled = false AND gu_name = :gu AND %s = :norm
                       AND trade_type IN ('SALE','JEONSE')
                       AND price_manwon IS NOT NULL AND area_m2 IS NOT NULL
                       AND contract_date >= :since

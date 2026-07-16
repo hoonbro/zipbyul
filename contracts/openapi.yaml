@@ -66,10 +66,10 @@ components:
 
     WatchRegion:
       type: object
+      description: 베타 관심지역·알림 범위는 선택한 자치구 전체다.
       required: [guName]
       properties:
         guName: { type: string, example: 마포구 }
-        bjdCode: { type: [string, 'null'], description: 법정동코드 10자리(동 좁힘, 선택) }
         sidoName: { type: [string, 'null'], description: 시/도 병기용(응답 전용 — 서울/경기), example: 서울 }
 
     PreferencesRequest:
@@ -82,9 +82,9 @@ components:
           items: { type: string, enum: [PRIVATE_SALE_SUB, UNRANKED_SUB, HAPPY_HOUSE, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE, PURCHASE_RENTAL, POLICY_RATE, TRANSACTION, HOUSE_PRICE_OUTLOOK] }
         txAlertOptin: { type: [boolean, 'null'] }
         dailyDigestEnabled: { type: [boolean, 'null'] }
-        dailyDigestTime: { type: [string, 'null'], format: time, example: '08:00' }
-        dndStart: { type: [string, 'null'], format: time }
-        dndEnd: { type: [string, 'null'], format: time }
+        dailyDigestTime: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '08:00' }
+        dndStart: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$', default: '22:00' }
+        dndEnd: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$', default: '08:00' }
         watchRegions:
           type: array
           items: { $ref: '#/components/schemas/WatchRegion' }
@@ -93,8 +93,10 @@ components:
       type: object
       properties:
         anonymousId: { type: string, format: uuid }
-        alertLevel: { type: string }
-        interestTypes: { type: array, items: { type: string } }
+        alertLevel: { type: string, enum: [ALL, IMPORTANT_ONLY, DEADLINE_ONLY, REGION_ONLY, DAILY_DIGEST_ONLY] }
+        interestTypes:
+          type: array
+          items: { type: string, enum: [PRIVATE_SALE_SUB, UNRANKED_SUB, HAPPY_HOUSE, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE, PURCHASE_RENTAL, POLICY_RATE, TRANSACTION, HOUSE_PRICE_OUTLOOK] }
         txAlertOptin: { type: boolean }
         dailyDigestEnabled: { type: boolean }
         dailyDigestTime: { type: [string, 'null'] }
@@ -167,7 +169,7 @@ components:
       properties:
         eventId: { type: integer, format: int64 }
         refId: { type: integer, format: int64, description: '공고 id (딥링크 /announcements/{refId})' }
-        eventType: { type: string, description: APPLICATION_DEADLINE 또는 APPLICATION_START }
+        eventType: { type: string, enum: [APPLICATION_DEADLINE, APPLICATION_START], description: APPLICATION_DEADLINE 또는 APPLICATION_START }
         title: { type: string }
         regionName: { type: [string, 'null'] }
         eventDate: { type: string, format: date }
@@ -232,24 +234,24 @@ components:
         displayName: { type: string }
         guName: { type: string }
         dongName: { type: [string, 'null'], description: 법정동명 (C1 「마포구 아현동」) }
-        buildYear: { type: [integer, 'null'], description: 준공연도 (실거래 최빈 build_year) }
+        buildYear: { type: [integer, 'null'], description: 최근 실거래에 포함된 준공연도 }
         transactionCount: { type: integer, format: int64 }
         lastContractDate: { type: [string, 'null'], format: date }
-        latestSalePriceManwon: { type: [integer, 'null'], format: int64, description: 최근 매매가(만원, C1 서브라인) }
+        latestSalePriceManwon: { type: [integer, 'null'], format: int64, description: '최근 매매가(만원, C1 서브라인)' }
         activeAnnouncement:
           type: [object, 'null']
           description: 이 단지의 진행중 공고(complex_norm 매칭, C1 "공고 D-1 · 무순위 접수중" 뱃지)
           properties:
             id: { type: integer, format: int64 }
             title: { type: string }
-            supplyType: { type: string }
+            supplyType: { type: string, enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE] }
             applyStart: { type: [string, 'null'], format: date }
             applyEnd: { type: [string, 'null'], format: date }
 
     ComplexSearchResponse:
       type: object
       properties:
-        items: { type: array, items: { $ref: '#/components/schemas/ComplexSearchItem' } }
+        items: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ComplexSearchItem' } }
         suggestions:
           type: array
           description: items가 0건일 때 pg_trgm 유사도 기반 "혹시 이 단지인가요?" 제안(E2)
@@ -396,12 +398,12 @@ components:
         eventId: { type: integer, format: int64 }
         refType: { type: string, enum: [ANNOUNCEMENT, POLICY] }
         refId: { type: integer, format: int64 }
-        eventType: { type: string }
+        eventType: { type: string, enum: [ANNOUNCEMENT_NEW, APPLICATION_START, APPLICATION_DEADLINE, DOCUMENT_SUBMIT, WINNER_ANNOUNCEMENT, CONTRACT, RATE_DECISION, TRANSACTION_NEW, MARKET_INDEX_UPDATED, POLICY_ANNOUNCEMENT, NEWS_IMPORTANT] }
         regionName: { type: [string, 'null'] }
         eventDate: { type: string, format: date }
         dDay: { type: integer }
         title: { type: [string, 'null'] }
-        supplyType: { type: [string, 'null'] }
+        supplyType: { type: [string, 'null'], enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE, null] }
         sourceName: { type: [string, 'null'] }
         sourceUrl: { type: [string, 'null'] }
         marginGrade: { type: [string, 'null'], enum: [HIGH, MID, LOW, UNAVAILABLE, null] }
@@ -435,7 +437,9 @@ components:
     AnnouncementSchedule:
       type: object
       properties:
-        eventType: { type: string, example: APPLICATION }
+        scheduleType:
+          type: string
+          enum: [APPLICATION, DOCUMENT_RESULT, DOCUMENT_SUBMIT, WINNER_ANNOUNCEMENT, CONTRACT, HOUSE_VIEW]
         startsAt: { type: [string, 'null'], format: date-time }
         endsAt: { type: [string, 'null'], format: date-time }
         label: { type: [string, 'null'] }
@@ -490,7 +494,7 @@ components:
         id: { type: integer, format: int64 }
         pblancNo: { type: [string, 'null'] }
         title: { type: [string, 'null'] }
-        supplyType: { type: [string, 'null'] }
+        supplyType: { type: [string, 'null'], enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE, null] }
         regionName: { type: [string, 'null'] }
         applyStart: { type: [string, 'null'], format: date }
         applyEnd: { type: [string, 'null'], format: date }
@@ -541,6 +545,7 @@ components:
       type: object
       properties:
         id: { type: integer, format: int64 }
+        source: { type: string, enum: [LEGACY, V2] }
         domainEventId: { type: [integer, 'null'], format: int64 }
         channel: { type: string, enum: [PUSH, IN_APP, DIGEST] }
         status: { type: string, enum: [SENT, FAILED, SKIPPED, DEDUPED] }
@@ -548,6 +553,26 @@ components:
         sentAt: { type: string, format: date-time }
         title: { type: [string, 'null'] }
         body: { type: [string, 'null'] }
+        link: { type: [string, 'null'], description: 앱 내부 상대경로 }
+        refType: { type: [string, 'null'] }
+        refId: { type: [integer, 'null'], format: int64 }
+        readState: { type: [string, 'null'], enum: [UNREAD, READ, null] }
+        readAt: { type: [string, 'null'], format: date-time }
+
+    NotificationReplayCommand:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    NotificationReplayResult:
+      type: object
+      properties:
+        auditId: { type: integer, format: int64 }
+        targetType: { type: string, enum: [DOMAIN_EVENT, DELIVERY] }
+        targetId: { type: integer, format: int64 }
+        accepted: { type: boolean }
+        detail: { type: string }
 
     SourceHealthItem:
       type: object
@@ -559,9 +584,17 @@ components:
         lastSuccessAt: { type: [string, 'null'], format: date-time }
         lastFailureAt: { type: [string, 'null'], format: date-time }
         lastFailureReason: { type: [string, 'null'] }
+        lastStatus: { type: [string, 'null'], enum: [SUCCESS, PARTIAL, FAILED, null] }
+        lastPartialAt: { type: [string, 'null'], format: date-time }
+        lastFailureScope:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/CollectionFailureReason' }
         recentCollectCount: { type: integer }
         consecutiveFailureCount: { type: integer }
         count24h: { type: integer }
+        successRuns24h: { type: integer }
+        partialRuns24h: { type: integer }
+        failedRuns24h: { type: integer }
         displayAvailable: { type: boolean }
 
     CollectJobLog:
@@ -570,11 +603,18 @@ components:
       properties:
         id: { type: integer, format: int64 }
         sourceCode: { type: string }
-        status: { type: string }
+        status: { type: string, enum: [SUCCESS, PARTIAL, FAILED] }
         trigger: { type: string }
         fetchedCount: { type: [integer, 'null'] }
         newCount: { type: [integer, 'null'] }
         duplicateCount: { type: [integer, 'null'] }
+        attemptedCount: { type: integer }
+        succeededCount: { type: integer }
+        failedCount: { type: integer }
+        excludedCount: { type: integer }
+        failureReasons:
+          type: array
+          items: { $ref: '#/components/schemas/CollectionFailureReason' }
         failureReason: { type: [string, 'null'] }
         startedAt: { type: [string, 'null'], format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
@@ -585,17 +625,54 @@ components:
       properties:
         source: { type: string, enum: [applyhome, lh, molit, ecos] }
 
+    CollectionFailureReason:
+      type: object
+      required: [adapter, error_code]
+      properties:
+        adapter: { type: string }
+        endpoint: { type: [string, 'null'] }
+        region: { type: [string, 'null'] }
+        period: { type: [string, 'null'] }
+        error_code: { type: string }
+
     CollectionJob:
       type: object
       description: 운영자 수동 수집 큐 1건(B1). collector가 PENDING 행을 폴링해 실행한다.
       properties:
         id: { type: integer, format: int64 }
         source: { type: string }
-        status: { type: string, enum: [PENDING, RUNNING, SUCCESS, FAILED] }
+        status: { type: string, enum: [PENDING, RUNNING, SUCCESS, PARTIAL, FAILED] }
         requestedAt: { type: string, format: date-time }
         startedAt: { type: [string, 'null'], format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
         message: { type: [string, 'null'] }
+        resultJson:
+          type: [object, 'null']
+          additionalProperties: true
+
+    PolicyEventCommand:
+      type: object
+      required: [title, eventDate]
+      properties:
+        title: { type: string, minLength: 1 }
+        eventDate: { type: string, format: date }
+        sourceUrl:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https://'
+          description: 자격정보가 포함되지 않은 절대 HTTPS 원문 URL
+        isSeoulWide: { type: [boolean, 'null'], default: true }
+
+    PolicyEventItem:
+      type: object
+      required: [id, eventType, title, eventDate, isSeoulWide]
+      properties:
+        id: { type: integer, format: int64 }
+        eventType: { type: string, enum: [POLICY_ANNOUNCEMENT] }
+        title: { type: string }
+        eventDate: { type: string, format: date }
+        isSeoulWide: { type: boolean }
+        sourceUrl: { type: [string, 'null'], format: uri }
 
     ManualAnnouncementCommand:
       type: object
@@ -751,7 +828,7 @@ paths:
       tags: [serving]
       summary: 집값 전망 심리(CSI) 현재값+추이
       parameters:
-        - { name: region, in: query, schema: { type: string, default: SEOUL }, description: SEOUL|GYEONGGI. 현재 서울 CSI 우선 제공, 지역 데이터 없으면 503 }
+        - { name: region, in: query, schema: { type: string, default: SEOUL }, description: 'SEOUL|GYEONGGI. 현재 서울 CSI 우선 제공, 지역 데이터 없으면 503' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/HousePriceOutlook' } } } }
         '400': { $ref: '#/components/responses/Error400' }
@@ -805,8 +882,8 @@ paths:
       parameters:
         - { name: from, in: query, schema: { type: string, format: date }, description: 기본 오늘 }
         - { name: to, in: query, schema: { type: string, format: date }, description: 기본 from+30일 }
-        - { name: type, in: query, schema: { type: string }, description: event_type 필터 }
-        - { name: types, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: event_type 다중 필터(F3/F6 일정 유형 체크). type보다 우선 }
+        - { name: type, in: query, schema: { type: string, enum: [ANNOUNCEMENT_NEW, APPLICATION_START, APPLICATION_DEADLINE, DOCUMENT_SUBMIT, WINNER_ANNOUNCEMENT, CONTRACT, RATE_DECISION, TRANSACTION_NEW, MARKET_INDEX_UPDATED, POLICY_ANNOUNCEMENT, NEWS_IMPORTANT] }, description: event_type 필터 }
+        - { name: types, in: query, schema: { type: array, items: { type: string, enum: [ANNOUNCEMENT_NEW, APPLICATION_START, APPLICATION_DEADLINE, DOCUMENT_SUBMIT, WINNER_ANNOUNCEMENT, CONTRACT, RATE_DECISION, TRANSACTION_NEW, MARKET_INDEX_UPDATED, POLICY_ANNOUNCEMENT, NEWS_IMPORTANT] } }, style: form, explode: true, description: event_type 다중 필터(F3/F6 일정 유형 체크). type보다 우선 }
         - { name: region, in: query, schema: { type: string }, description: 자치구 필터 }
         - { name: scope, in: query, schema: { type: string, enum: [WATCH, SEOUL, GYEONGGI, ALL] }, description: 지역범위 4단(F3/F4). region과 배타 — 같이 오면 region 우선. WATCH는 X-Anonymous-Id 헤더 필요 }
       responses:
@@ -821,15 +898,15 @@ paths:
         - { name: region, in: query, schema: { type: string } }
         - { name: regions, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: 자치구 다중 선택(F1/F4). region보다 우선 }
         - { name: scope, in: query, schema: { type: string, enum: [WATCH, SEOUL, GYEONGGI, ALL] }, description: 지역범위 4단(F3/F4). region/regions와 배타 — 같이 오면 지역 우선. WATCH는 X-Anonymous-Id 헤더 필요 }
-        - { name: supplyType, in: query, schema: { type: string } }
-        - { name: supplyTypes, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: 공급유형 다중 선택(F1/F4). supplyType보다 우선 }
+        - { name: supplyType, in: query, schema: { type: string, enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE] } }
+        - { name: supplyTypes, in: query, schema: { type: array, items: { type: string, enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE] } }, style: form, explode: true, description: 공급유형 다중 선택(F1/F4). supplyType보다 우선 }
         - { name: providerCode, in: query, schema: { type: string }, description: LH_NOTICE/ADMIN_MANUAL 등 공급기관 소스 }
         - { name: presentationType, in: query, schema: { type: string, enum: [SALE, COMPLEX_RENTAL, SCATTERED_RENTAL] } }
         - { name: recruitmentType, in: query, schema: { type: string, enum: [NEW, WAITLIST, ADDITIONAL, ROLLING] } }
         - { name: targetGroups, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: YOUTH/NEWLYWED 등 모집 대상 }
         - { name: marginGrades, in: query, schema: { type: array, items: { type: string, enum: [HIGH, MID, LOW, UNAVAILABLE] } }, style: form, explode: true, description: 안전마진 등급 필터(F1/F4). 등급은 조회 시 계산되므로 후보 500건 캡 내에서 걸러짐 }
         - { name: status, in: query, schema: { type: string, enum: [OPEN, UPCOMING, CLOSED] }, description: 접수 상태(F1). OPEN=접수중 · UPCOMING=접수 예정 · CLOSED=마감 }
-        - { name: deadlineWithin, in: query, schema: { type: integer }, description: 마감까지 D-N 이내(F1. 예 3, 7) }
+        - { name: deadlineWithin, in: query, schema: { type: integer }, description: '마감까지 D-N 이내(F1. 예 3, 7)' }
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
       responses:
@@ -853,13 +930,13 @@ paths:
         - { name: region, in: query, schema: { type: string }, description: 자치구 }
         - { name: dong, in: query, schema: { type: string }, description: 법정동명 }
         - { name: bjdCode, in: query, schema: { type: string }, description: 법정동코드(있으면 region/dong 대신 해석) }
-        - { name: bjdCodes, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: 다중 지역 법정동코드(구/동 레벨 혼합 가능, RG5 관심지역 다중 체크). bjdCode·region보다 우선 }
+        - { name: bjdCodes, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: 실거래 목록 조회용 다중 법정동코드. 관심지역·알림 설정과 별개이며 bjdCode·region보다 우선 }
         - { name: scope, in: query, schema: { type: string, enum: [ALL, SEOUL, GYEONGGI, WATCH] }, description: 지역범위 프리셋(RG5/RG6 「더 넓게 보기」). bjdCodes와 배타 — 같이 오면 bjdCodes 우선. WATCH는 X-Anonymous-Id 헤더 필요 }
         - { name: tradeType, in: query, schema: { type: string, enum: [SALE, JEONSE, MONTHLY, PRESALE] }, description: 거래유형 }
-        - { name: areaMin, in: query, schema: { type: number }, description: 전용면적 하한(㎡, 이상) }
-        - { name: areaMax, in: query, schema: { type: number }, description: 전용면적 상한(㎡, 미만) }
-        - { name: priceMin, in: query, schema: { type: integer, format: int64 }, description: 거래금액 하한(만원, 이상) }
-        - { name: priceMax, in: query, schema: { type: integer, format: int64 }, description: 거래금액 상한(만원, 이하) }
+        - { name: areaMin, in: query, schema: { type: number }, description: '전용면적 하한(㎡, 이상)' }
+        - { name: areaMax, in: query, schema: { type: number }, description: '전용면적 상한(㎡, 미만)' }
+        - { name: priceMin, in: query, schema: { type: integer, format: int64 }, description: '거래금액 하한(만원, 이상)' }
+        - { name: priceMax, in: query, schema: { type: integer, format: int64 }, description: '거래금액 상한(만원, 이하)' }
         - { name: floorMin, in: query, schema: { type: integer }, description: 층 하한 }
         - { name: floorMax, in: query, schema: { type: integer }, description: 층 상한 }
         - { name: buildYearMin, in: query, schema: { type: integer }, description: 준공연도 하한 }
@@ -867,8 +944,8 @@ paths:
         - { name: contractFrom, in: query, schema: { type: string, format: date }, description: 계약일 시작 }
         - { name: contractTo, in: query, schema: { type: string, format: date }, description: 계약일 끝 }
         - { name: recentDays, in: query, schema: { type: integer, minimum: 1, maximum: 30 }, description: first_seen_at 기준 최근 N일 }
-        - { name: rentMin, in: query, schema: { type: integer, format: int64 }, description: 월세 하한(만원, F8/F11) }
-        - { name: rentMax, in: query, schema: { type: integer, format: int64 }, description: 월세 상한(만원, F8/F11) }
+        - { name: rentMin, in: query, schema: { type: integer, format: int64 }, description: '월세 하한(만원, F8/F11)' }
+        - { name: rentMax, in: query, schema: { type: integer, format: int64 }, description: '월세 상한(만원, F8/F11)' }
         - { name: sortConverted, in: query, schema: { type: boolean }, description: true면 환산보증금(보증금+월세×100) 내림차순 정렬(F8/F11) }
         - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
       responses:
@@ -878,10 +955,10 @@ paths:
   /v1/complexes:
     get:
       tags: [serving]
-      summary: 실거래 기반 단지 검색 (C1/C2 — gu 없으면 전체 지역)
+      summary: 단지 레지스트리 검색(C1/C2 — 자치구 필수, 최대 20건)
       parameters:
-        - { name: gu, in: query, schema: { type: string }, description: 자치구(시군구) 필터. 선택 — C1 "전체" 탭이 기본 }
-        - { name: q, in: query, schema: { type: string }, description: 단지명 부분 검색어 }
+        - { name: gu, in: query, required: true, schema: { type: string, minLength: 1 }, description: 자치구(시군구) }
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 }, description: 단지명 부분 검색어. 두 글자 이상 }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ComplexSearchResponse' } } } }
         '400': { $ref: '#/components/responses/Error400' }
@@ -963,6 +1040,17 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/NotificationLogItem' } } } } }
         '404': { $ref: '#/components/responses/Error404' }
 
+  /v1/notifications/{id}/read:
+    patch:
+      tags: [notification]
+      summary: V2 알림 읽음 처리
+      security: [{ anonymousId: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 처리됨 }
+        '404': { $ref: '#/components/responses/Error404' }
+
   /v1/source-status:
     get:
       tags: [serving]
@@ -1014,6 +1102,28 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CollectJobLog' } } } } }
         '403': { $ref: '#/components/responses/Error403' }
 
+  /internal/admin/policy:
+    get:
+      tags: [internal]
+      summary: 운영자 수동 정책 일정 조회
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PolicyEventItem' } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+    post:
+      tags: [internal]
+      summary: 운영자 수동 정책 일정 등록 또는 갱신
+      security: [{ internalToken: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PolicyEventCommand' } } }
+      responses:
+        '200': { description: 저장됨, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyEventItem' } } } }
+        '400': { $ref: '#/components/responses/Error400' }
+        '403': { $ref: '#/components/responses/Error403' }
+
   /internal/admin/announcement:
     get:
       tags: [internal]
@@ -1029,7 +1139,7 @@ paths:
       summary: 수동 공고 임시저장 또는 발행 대기열 등록 (B2)
       security: [{ internalToken: [] }]
       parameters:
-        - { name: draft, in: query, schema: { type: boolean, default: false }, description: true면 DRAFT로 저장, false면 PENDING으로 큐 등록 }
+        - { name: draft, in: query, schema: { type: boolean, default: false }, description: 'true면 DRAFT로 저장, false면 PENDING으로 큐 등록' }
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ManualAnnouncementCommand' } } }
@@ -1060,4 +1170,34 @@ paths:
         '200':
           description: 처리 건수
           content: { application/json: { schema: { type: object, properties: { processed: { type: integer } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/notifications/events/{id}/replay:
+    post:
+      tags: [internal]
+      summary: FAILED domain event fan-out 재처리
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NotificationReplayCommand' } } }
+      responses:
+        '200': { description: 처리 결과, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationReplayResult' } } } }
+        '400': { $ref: '#/components/responses/Error400' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/notifications/deliveries/{id}/replay:
+    post:
+      tags: [internal]
+      summary: FAILED delivery 단건 재처리
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NotificationReplayCommand' } } }
+      responses:
+        '200': { description: 처리 결과, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationReplayResult' } } } }
+        '400': { $ref: '#/components/responses/Error400' }
         '403': { $ref: '#/components/responses/Error403' }

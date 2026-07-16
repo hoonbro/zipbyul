@@ -45,7 +45,9 @@
 
 ```bash
 cp .env.example .env          # 공공 API 키·FCM·DB 등 채우기
-docker compose up -d          # postgres / redis / api / collector
+docker compose up -d          # postgres / api / web / admin / collector
+# DB/API 로컬 디버깅 포트가 필요할 때만:
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
 ```
 
 ## 개발 단계 (백엔드 로드맵)

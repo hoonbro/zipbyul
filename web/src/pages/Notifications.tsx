@@ -2,6 +2,8 @@ import { BellOff, Inbox } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useNotifications } from '../lib/hooks'
 import { Button, EmptyState, ErrorState, Skeleton, TagBadge } from '../components/ui'
+import { apiFetch } from '../lib/api'
+import type { NotificationLogItem } from '../lib/types'
 
 const CHANNEL_LABEL: Record<string, string> = { PUSH: '푸시', IN_APP: '앱내', DIGEST: '요약' }
 const TONE_BY_CHANNEL: Record<string, string> = {
@@ -41,6 +43,17 @@ export function NotificationInbox({ embedded = false }: NotificationInboxProps) 
   const { data, isLoading, isError, refetch } = useNotifications()
   const navigate = useNavigate()
   const groups = new Map<string, typeof data>()
+  const openNotification = (notification: NotificationLogItem) => {
+    if (notification.source === 'V2' && notification.readState === 'UNREAD') {
+      void apiFetch<void>(`/v1/notifications/${notification.id}/read`, {
+        method: 'PATCH',
+        withAnonymousId: true,
+      }).then(() => refetch())
+    }
+    if (notification.link?.startsWith('/') && !notification.link.startsWith('//')) {
+      navigate(notification.link)
+    }
+  }
   for (const n of data ?? []) {
     const key = dateGroupLabel(n.sentAt)
     groups.set(key, [...(groups.get(key) ?? []), n])
@@ -98,9 +111,15 @@ export function NotificationInbox({ embedded = false }: NotificationInboxProps) 
           <ul className="flex flex-col gap-2">
             {items?.map((n) => (
               <li
-                key={n.id}
-                className={embedded ? 'rounded-inner border bg-surface px-3.5 py-3' : 'rounded-card border bg-surface px-3.5 py-3'}
+                key={`${n.source ?? 'LEGACY'}:${n.id}`}
+                className={`${embedded ? 'rounded-inner' : 'rounded-card'} border bg-surface px-3.5 py-3 ${n.link ? 'cursor-pointer' : ''}`}
                 style={{ borderColor: n.status === 'FAILED' ? 'rgba(248,113,113,.25)' : 'rgba(255,255,255,.07)' }}
+                onClick={() => openNotification(n)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') openNotification(n)
+                }}
+                role={n.link ? 'link' : undefined}
+                tabIndex={n.link ? 0 : undefined}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span

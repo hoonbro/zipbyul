@@ -2,6 +2,8 @@ package com.jipbyul.api.admin;
 
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -43,8 +45,7 @@ public class PolicyEventAdminController {
         if (command.eventDate() == null) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE, "일정 날짜(eventDate)가 필요합니다.");
         }
-        String sourceUrl = command.sourceUrl() == null || command.sourceUrl().isBlank()
-                ? null : command.sourceUrl().trim();
+        String sourceUrl = normalizeSourceUrl(command.sourceUrl());
         boolean seoulWide = command.isSeoulWide() == null || command.isSeoulWide();
 
         PolicyEventItem saved = jdbcClient.sql("""
@@ -108,6 +109,23 @@ public class PolicyEventAdminController {
                 rs.getObject("event_date", LocalDate.class),
                 rs.getBoolean("is_seoul_wide"),
                 rs.getString("source_url"));
+    }
+
+    private static String normalizeSourceUrl(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = new URI(value.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null) {
+                throw new ApiException(ErrorCode.INVALID_ENUM, "sourceUrl은 자격정보 없는 https URL이어야 합니다.");
+            }
+            return uri.normalize().toASCIIString();
+        } catch (URISyntaxException e) {
+            throw new ApiException(ErrorCode.INVALID_ENUM, "sourceUrl은 자격정보 없는 https URL이어야 합니다.");
+        }
     }
 
     public record PolicyCommand(String title, LocalDate eventDate, String sourceUrl, Boolean isSeoulWide) {}

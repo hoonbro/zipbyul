@@ -75,6 +75,7 @@ def _trade_stats(conn, sido: str, trade_type: str, start: date, end: date) -> Tr
         JOIN region_code rc
           ON rc.sigungu_code = substr(t.bjd_code, 1, 5) AND rc.dong_name IS NULL
         WHERE rc.sido_name = %s
+          AND t.cancelled = false
           AND t.trade_type = %s
           AND t.contract_date >= %s AND t.contract_date < %s
         """,

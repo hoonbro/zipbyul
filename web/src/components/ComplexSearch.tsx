@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, Search, Star } from 'lucide-react'
 import { cx, EmptyState, FilterChip, Spinner } from './ui'
@@ -138,9 +138,8 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
 
   const [gu, setGu] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [recent, setRecent] = useState<string[]>(loadRecent)
-
-  const search = useComplexSearch(gu, query)
 
   const gus = useMemo(
     () => [...new Set((prefs.data?.watchRegions ?? []).map((r) => r.guName))],
@@ -151,10 +150,18 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
     [watched.data],
   )
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 250)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  const selectedGu = gu !== null && gus.includes(gu) ? gu : (gus[0] ?? null)
+  const search = useComplexSearch(selectedGu, debouncedQuery)
+
   const term = query.trim()
   const items = search.data?.items ?? []
   const suggestions = search.data?.suggestions ?? []
-  const active = !!gu || term.length > 0
+  const active = !!selectedGu && term.length >= 2
 
   const toggle = (item: ComplexSearchItem) => {
     const key = `${item.guName}|${item.complexNorm}`
@@ -190,7 +197,7 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
                 setRecent(loadRecent())
               }
             }}
-            placeholder="단지명 검색"
+            placeholder="단지명 두 글자 이상"
             className="min-w-0 flex-1 bg-transparent text-sm text-ink caret-lime outline-none placeholder:text-ghost"
           />
         </div>
@@ -200,11 +207,8 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <FilterChip selected={gu === null} onClick={() => setGu(null)}>
-          전체
-        </FilterChip>
         {gus.map((g) => (
-          <FilterChip key={g} selected={gu === g} onClick={() => setGu(g)}>
+          <FilterChip key={g} selected={selectedGu === g} onClick={() => setGu(g)}>
             {g}
           </FilterChip>
         ))}
@@ -232,7 +236,9 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
           </div>
         )}
         {!active && recent.length === 0 && (
-          <p className="pt-6 text-center text-xs text-faint">단지명으로 검색해 관심단지를 추가하세요</p>
+          <p className="pt-6 text-center text-xs text-faint">
+            자치구를 선택하고 단지명 두 글자 이상을 입력해 주세요
+          </p>
         )}
 
         {active && search.isLoading && (
@@ -294,7 +300,7 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
 
       <p className="mt-4 flex items-center gap-2 border-t border-line pt-3 text-[11px] text-faint">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-up" />
-        단지명은 국토부 실거래 신고 기준 · 관심단지는 새 거래 등록 시 알림 대상이 됩니다
+        같은 자치구·정규화 단지명은 하나로 표시 · 동명이단지는 주소 데이터 보강 전까지 구분되지 않습니다
       </p>
     </SearchShell>
   )

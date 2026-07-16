@@ -1,12 +1,26 @@
 package com.jipbyul.api.notification.push;
 
-public record PushResult(boolean success, String failureReason) {
+import java.util.Objects;
 
-    public static PushResult ok() {
-        return new PushResult(true, null);
+public record PushResult(PushOutcome outcome, String failureCode) {
+
+    public PushResult {
+        Objects.requireNonNull(outcome, "outcome");
     }
 
-    public static PushResult fail(String reason) {
-        return new PushResult(false, reason);
+    public static PushResult ok() {
+        return new PushResult(PushOutcome.SUCCESS, null);
+    }
+
+    public static PushResult retryable(String code) {
+        return new PushResult(PushOutcome.RETRYABLE, code);
+    }
+
+    public static PushResult permanentDevice(String code) {
+        return new PushResult(PushOutcome.PERMANENT_DEVICE, code);
+    }
+
+    public static PushResult configuration(String code) {
+        return new PushResult(PushOutcome.CONFIGURATION, code);
     }
 }

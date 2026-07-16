@@ -115,6 +115,7 @@ export interface DeviceResponse {
 
 export interface NotificationLogItem {
   id: number
+  source?: 'LEGACY' | 'V2'
   domainEventId: number | null
   channel: string
   status: string
@@ -122,6 +123,11 @@ export interface NotificationLogItem {
   sentAt: string
   title: string | null
   body: string | null
+  link?: string | null
+  refType?: string | null
+  refId?: number | null
+  readState?: 'UNREAD' | 'READ' | null
+  readAt?: string | null
 }
 
 export interface RegionItem {
@@ -301,6 +307,6 @@ export interface Preferences {
   dailyDigestTime: string | null
   dndStart: string | null
   dndEnd: string | null
-  watchRegions: { guName: string; bjdCode: string | null; sidoName: string | null }[]
+  watchRegions: { guName: string; sidoName: string | null }[]
   updatedAt: string
 }

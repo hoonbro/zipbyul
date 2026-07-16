@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ReceiptText, SlidersHorizontal } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ComplexSearch } from '../components/ComplexSearch'
@@ -444,7 +445,7 @@ function TxRegionSelector({
 }: {
   filters: TxFilters
   onChange: (patch: Partial<TxFilters>) => void
-  watchRegions: { guName: string; bjdCode: string | null; sidoName: string | null }[]
+  watchRegions: { guName: string; sidoName: string | null }[]
   regionMetaByGu: Map<string, RegionMeta>
   regionMetaByCode: Map<string, RegionMeta>
 }) {
@@ -456,7 +457,7 @@ function TxRegionSelector({
     const options: WatchRegionOption[] = []
     for (const r of watchRegions) {
       const meta = regionMetaByGu.get(r.guName)
-      const bjdCode = r.bjdCode ?? meta?.bjdCode
+      const bjdCode = meta?.bjdCode
       if (!bjdCode) continue
       options.push({
         bjdCode,
@@ -530,7 +531,7 @@ function TxRegionSelector({
         <span className="text-[10px] text-faint">{open ? '▲' : '▼'}</span>
       </button>
 
-      {open && (
+      {open && createPortal(
         <>
           <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 lg:hidden" onClick={() => setOpen(false)}>
             <div
@@ -569,7 +570,8 @@ function TxRegionSelector({
               />
             </div>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </>
   )

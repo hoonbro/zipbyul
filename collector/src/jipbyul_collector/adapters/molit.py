@@ -1,14 +1,15 @@
 """국토부 실거래가 어댑터 — 아파트/연립다세대/오피스텔 × 매매/전월세."""
 import logging
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import date
 from itertools import product
 
 from ..common.db import get_conn
 from ..common.regions import active_sigungu
 from ..common.settings import SERVICE_KEY
-from ..normalize.transaction import upsert_transaction
-from .base import BaseAdapter
+from ..normalize.transaction import transaction_fingerprint, upsert_transaction
+from .base import BaseAdapter, CollectResult, FailureReason, error_code
 
 logger = logging.getLogger(__name__)
 
@@ -66,26 +67,50 @@ class MolitAdapter(BaseAdapter):
         total_new = 0
         total_fetched = 0
         # 엔드포인트(=source_code)별 결과 집계 → 소스별 헬스 기록.
-        results = {src: {"ok": False, "err": None} for src, *_ in self._ENDPOINTS}
+        results = {
+            src: {"attempted": 0, "succeeded": 0, "failed": 0, "reasons": []}
+            for src, *_ in self._ENDPOINTS
+        }
 
         for (src, svc_name, operation, base_trade_type), (lawd_cd, gu_name) in product(
             self._ENDPOINTS, active_sigungu().items(),
         ):
             for ym in months:
+                results[src]["attempted"] += 1
                 try:
                     new = self._collect_one(src, svc_name, operation, lawd_cd, gu_name, ym, base_trade_type)
                     total_fetched += self._last_collect_total
                     total_new += new
-                    results[src]["ok"] = True
+                    results[src]["succeeded"] += 1
                 except Exception as e:
-                    logger.warning("[%s] %s/%s 실패: %s", src, lawd_cd, ym, e)
-                    results[src]["err"] = str(e)[:300]
+                    code = error_code(e)
+                    logger.warning("[%s] %s/%s 실패 error_code=%s", src, lawd_cd, ym, code)
+                    results[src]["failed"] += 1
+                    results[src]["reasons"].append(
+                        FailureReason(self.source_code, src, lawd_cd, ym, code)
+                    )
 
         for src, r in results.items():
-            self._mark_source_health(r["ok"], r["err"], source_code=src)
+            endpoint_result = CollectResult.build(
+                attempted_count=r["attempted"],
+                fetched_count=0,
+                succeeded_count=r["succeeded"],
+                failed_count=r["failed"],
+                new_count=0,
+                failure_reasons=r["reasons"],
+            )
+            self._mark_source_health_result(endpoint_result, source_code=src)
 
         logger.info("[MOLIT] 완료 신규 %d건", total_new)
-        self.record_collect_stats(total_fetched, total_new)
+        overall = CollectResult.build(
+            attempted_count=sum(r["attempted"] for r in results.values()),
+            fetched_count=total_fetched,
+            succeeded_count=sum(r["succeeded"] for r in results.values()),
+            failed_count=sum(r["failed"] for r in results.values()),
+            new_count=total_new,
+            failure_reasons=[reason for r in results.values() for reason in r["reasons"]],
+        )
+        self.record_collect_result(overall, health_recorded=True)
         return total_new
 
     def backfill_rent(self, months_back: int) -> int:
@@ -144,29 +169,38 @@ class MolitAdapter(BaseAdapter):
         self._last_collect_total = 0
         url = f"{_BASE}/{svc_name}/{operation}"
         items, raw_pages, page = [], [], 1
-        while True:
-            r = self.client.get(url, params={
-                "serviceKey": SERVICE_KEY,
-                "LAWD_CD":   lawd_cd,
-                "DEAL_YMD":  deal_ymd,
-                "pageNo":    page,
-                "numOfRows": 1000,
-            }, timeout=30)
-            r.raise_for_status()
-            raw_pages.append({
-                "request": {"lawdCd": lawd_cd, "dealYmd": deal_ymd, "page": page},
-                "responseXml": r.text,
-            })
-            batch = _xml_items(r.text)
-            items.extend(batch)
-            # 국토부 API는 totalCount가 XML에 포함됨
-            root = ET.fromstring(r.text)
-            total = int(root.findtext(".//totalCount") or 0)
-            if page * 1000 >= total:
-                break
-            page += 1
-
         bjd_code = _bjd_code_for_gu(lawd_cd)
+        contract_month = f"{deal_ymd[:4]}-{deal_ymd[4:6]}"
+        try:
+            while True:
+                r = self.client.get(url, params={
+                    "serviceKey": SERVICE_KEY,
+                    "LAWD_CD":   lawd_cd,
+                    "DEAL_YMD":  deal_ymd,
+                    "pageNo":    page,
+                    "numOfRows": 1000,
+                }, timeout=30)
+                r.raise_for_status()
+                raw_pages.append({
+                    "request": {"lawdCd": lawd_cd, "dealYmd": deal_ymd, "page": page},
+                    "responseXml": r.text,
+                })
+                batch = _xml_items(r.text)
+                items.extend(batch)
+                # 국토부 API는 totalCount가 XML에 포함됨
+                root = ET.fromstring(r.text)
+                total = int(root.findtext(".//totalCount") or 0)
+                if page * 1000 >= total:
+                    break
+                page += 1
+        except Exception:
+            with get_conn() as conn:
+                _insert_snapshot(
+                    conn, source_code, bjd_code, contract_month,
+                    all_pages_succeeded=False, item_count=len(items), page_count=len(raw_pages),
+                )
+            raise
+
         new_count = 0
         self._last_collect_total = len(items)
 
@@ -174,80 +208,188 @@ class MolitAdapter(BaseAdapter):
             for payload in raw_pages:
                 self.save_raw(conn, payload, source_code)
 
+        normalized = []
+        for item in items:
+            try:
+                values = _normalize_transaction_item(
+                    item, source_code, bjd_code, gu_name, trade_type,
+                )
+                if values is not None:
+                    normalized.append(values)
+            except Exception as e:
+                logger.debug("행 스킵: %s — %s", e, item)
+
+        # 취소 행보다 정상 행을 먼저 반영하고, 동일 fingerprint는 snapshot 내 occurrence를 센다.
+        normalized.sort(key=lambda values: (
+            values["source_item_key"] or "",
+            values["cancelled"],
+            values["cancelled_at_str"] or "",
+        ))
+        active_occurrences: Counter[str] = Counter()
+        cancelled_occurrences: Counter[str] = Counter()
+
         with get_conn() as conn:
-            for item in items:
+            batch_id = _insert_snapshot(
+                conn, source_code, bjd_code, contract_month,
+                all_pages_succeeded=True, item_count=len(items), page_count=len(raw_pages),
+            )
+            for values in normalized:
                 try:
-                    # 공통 필드 추출 (APT/연립/오피스텔 태그명 혼용)
-                    # 아파트=aptNm, 연립다세대=mhouseNm, 오피스텔=offiNm (국토부 태그 상이)
-                    complex_name = (item.get("aptNm") or item.get("mhouseNm")
-                                    or item.get("offiNm"))
-                    dong_name    = item.get("umdNm") or item.get("법정동")
-                    area_raw     = item.get("excluUseAr") or item.get("전용면적")
-                    area_m2      = float(area_raw) if area_raw else None
-                    floor_raw    = item.get("floor") or item.get("층")
-                    floor        = int(floor_raw) if floor_raw else None
-                    price_raw    = item.get("dealAmount") or item.get("거래금액")
-                    price        = _parse_price(price_raw)
-                    year         = int(item.get("dealYear") or item.get("년") or 0)
-                    month        = int(item.get("dealMonth") or item.get("월") or 0)
-                    day          = int(item.get("dealDay") or item.get("일") or 1)
-                    rgst_date    = item.get("rgstDate") or item.get("등록일")
-                    build_raw    = item.get("buildYear") or item.get("건축년도")
-                    build_year   = int(build_raw) if build_raw and str(build_raw).strip().isdigit() else None
-                    # 상세 정보(소스별 제공 여부 상이 → 없으면 None)
-                    building_dong = _clean(item.get("aptDong"))          # 건물 동(아파트 매매)
-                    dealing_type  = _clean(item.get("dealingGbn"))       # 중개/직거래(매매)
-                    jibun         = _clean(item.get("jibun"))
-                    land_raw      = item.get("landAr")                   # 대지권면적(빌라 매매)
-                    land_area_m2  = float(land_raw) if land_raw and land_raw.strip() else None
-
-                    # 전월세는 거래금액 대신 보증금/월세. 가격엔 보증금, 월세액은 별도 보존.
-                    monthly_rent = None
-                    if trade_type == "JEONSE" and price is None:
-                        deposit  = _parse_price(item.get("deposit") or item.get("보증금액"))
-                        monthly  = _parse_price(item.get("monthlyRent") or item.get("월세금액"))
-                        price    = deposit  # 보증금을 가격으로 저장
-                        if monthly and monthly > 0:
-                            actual_trade_type = "MONTHLY"
-                            monthly_rent = monthly
-                        else:
-                            actual_trade_type = "JEONSE"
+                    if source_code == "MOLIT_APT_TRADE":
+                        occurrence_counter = (
+                            cancelled_occurrences if values["cancelled"] else active_occurrences
+                        )
+                        occurrence_counter[values["source_item_key"]] += 1
+                        occurrence = occurrence_counter[values["source_item_key"]]
                     else:
-                        actual_trade_type = trade_type
-
-                    if not (year and month):
-                        continue
+                        # 식별 필드가 확인되지 않은 endpoint는 기존 occurrence 1 경로를 유지한다.
+                        occurrence = 1
 
                     with conn.transaction():
                         is_new = upsert_transaction(
-                            conn          = conn,
-                            source_code   = source_code,
-                            bjd_code      = bjd_code,
-                            gu_name       = gu_name,
-                            dong_name     = dong_name,
-                            complex_name  = complex_name,
-                            trade_type    = actual_trade_type,
-                            area_m2       = area_m2,
-                            floor         = floor,
-                            price_manwon  = price,
-                            contract_year = year,
-                            contract_month= month,
-                            contract_day  = day,
-                            rgst_date_str = rgst_date,
-                            emitter       = self.emit_event,
-                            build_year    = build_year,
-                            building_dong = building_dong,
-                            dealing_type  = dealing_type,
-                            jibun         = jibun,
-                            land_area_m2  = land_area_m2,
-                            monthly_rent_manwon = monthly_rent,
+                            conn=conn,
+                            emitter=self.emit_event,
+                            source_occurrence=occurrence,
+                            reconciliation_batch_id=batch_id,
+                            **values,
                         )
                     if is_new:
                         new_count += 1
                 except Exception as e:
-                    logger.debug("행 스킵: %s — %s", e, item)
+                    logger.debug("정규화 행 적재 스킵: %s — %s", e, values)
+
+            if source_code == "MOLIT_APT_TRADE":
+                discrepancy_count = _count_occurrence_discrepancies(
+                    conn, source_code, bjd_code, contract_month, active_occurrences,
+                )
+                conn.execute(
+                    "UPDATE transaction_source_snapshot SET discrepancy_count = %s WHERE id = %s",
+                    (discrepancy_count, batch_id),
+                )
 
         return new_count
+
+
+def _normalize_transaction_item(
+    item: dict,
+    source_code: str,
+    bjd_code: str,
+    gu_name: str,
+    trade_type: str,
+) -> dict | None:
+    """국토부 endpoint별 태그를 transaction upsert 입력으로 정규화한다."""
+    complex_name = _clean(item.get("aptNm") or item.get("mhouseNm") or item.get("offiNm"))
+    dong_name = _clean(item.get("umdNm") or item.get("법정동"))
+    area_raw = _clean(item.get("excluUseAr") or item.get("전용면적"))
+    area_m2 = float(area_raw) if area_raw else None
+    floor_raw = _clean(item.get("floor") or item.get("층"))
+    floor = int(floor_raw) if floor_raw else None
+    price = _parse_price(item.get("dealAmount") or item.get("거래금액"))
+    year = int(item.get("dealYear") or item.get("년") or 0)
+    month = int(item.get("dealMonth") or item.get("월") or 0)
+    day = int(item.get("dealDay") or item.get("일") or 1)
+    if not (year and month):
+        return None
+
+    build_raw = _clean(item.get("buildYear") or item.get("건축년도"))
+    build_year = int(build_raw) if build_raw and build_raw.isdigit() else None
+    land_raw = _clean(item.get("landAr"))
+    land_area_m2 = float(land_raw) if land_raw else None
+
+    monthly_rent = None
+    if trade_type == "JEONSE" and price is None:
+        price = _parse_price(item.get("deposit") or item.get("보증금액"))
+        monthly = _parse_price(item.get("monthlyRent") or item.get("월세금액"))
+        if monthly and monthly > 0:
+            actual_trade_type = "MONTHLY"
+            monthly_rent = monthly
+        else:
+            actual_trade_type = "JEONSE"
+    else:
+        actual_trade_type = trade_type
+
+    fingerprint = transaction_fingerprint(
+        bjd_code,
+        complex_name,
+        area_m2,
+        date(year, month, day),
+        floor,
+        price,
+        actual_trade_type,
+    )
+    cancellation_type = _clean(item.get("cdealType")) if source_code == "MOLIT_APT_TRADE" else None
+
+    return {
+        "source_code": source_code,
+        "bjd_code": bjd_code,
+        "gu_name": gu_name,
+        "dong_name": dong_name,
+        "complex_name": complex_name,
+        "trade_type": actual_trade_type,
+        "area_m2": area_m2,
+        "floor": floor,
+        "price_manwon": price,
+        "contract_year": year,
+        "contract_month": month,
+        "contract_day": day,
+        "rgst_date_str": item.get("rgstDate") or item.get("등록일"),
+        "build_year": build_year,
+        "building_dong": _clean(item.get("aptDong")),
+        "dealing_type": _clean(item.get("dealingGbn")),
+        "jibun": _clean(item.get("jibun")),
+        "land_area_m2": land_area_m2,
+        "monthly_rent_manwon": monthly_rent,
+        # 취소 응답 공통 필드를 fixture로 확인한 endpoint만 identity를 확정한다.
+        "source_item_key": fingerprint if source_code == "MOLIT_APT_TRADE" else None,
+        "cancelled": cancellation_type == "O",
+        "cancelled_at_str": item.get("cdealDay") if cancellation_type == "O" else None,
+    }
+
+
+def _insert_snapshot(
+    conn,
+    endpoint_code: str,
+    bjd_code: str,
+    contract_month: str,
+    *,
+    all_pages_succeeded: bool,
+    item_count: int,
+    page_count: int,
+) -> int:
+    return conn.execute(
+        """
+        INSERT INTO transaction_source_snapshot
+            (endpoint_code, bjd_code, contract_month, all_pages_succeeded, item_count, page_count)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id
+        """,
+        (endpoint_code, bjd_code, contract_month, all_pages_succeeded, item_count, page_count),
+    ).fetchone()["id"]
+
+
+def _count_occurrence_discrepancies(
+    conn,
+    source_code: str,
+    bjd_code: str,
+    contract_month: str,
+    snapshot_counts: Counter[str],
+) -> int:
+    rows = conn.execute(
+        """
+        SELECT COALESCE(source_item_key, dedup_hash) AS item_key, count(*) AS occurrence_count
+        FROM real_estate_transactions
+        WHERE source_code = %s
+          AND bjd_code = %s
+          AND contract_month = %s
+          AND cancelled = false
+        GROUP BY COALESCE(source_item_key, dedup_hash)
+        """,
+        (source_code, bjd_code, contract_month),
+    ).fetchall()
+    return sum(
+        max(0, row["occurrence_count"] - snapshot_counts.get(row["item_key"], 0))
+        for row in rows
+    )
 
 
 def _noop_emit(*args, **kwargs) -> None:

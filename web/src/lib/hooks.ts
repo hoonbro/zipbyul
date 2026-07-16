@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from './api'
+import { getAnonymousId } from './anonymousUser'
 import type {
   AnnouncementDetail,
   AnnouncementList,
@@ -25,9 +26,11 @@ import type {
 export type RegionScope = 'WATCH' | 'SEOUL' | 'GYEONGGI' | 'ALL'
 
 export function useFeedHome() {
+  const anonymousId = getAnonymousId()
   return useQuery({
-    queryKey: ['feed', 'home'],
+    queryKey: ['feed', 'home', anonymousId],
     queryFn: () => apiFetch<FeedHome>('/v1/feed/home', { withAnonymousId: true }),
+    refetchOnReconnect: true,
   })
 }
 
@@ -41,7 +44,7 @@ export function usePreferences() {
 export interface SavePreferencesInput {
   alertLevel: string
   interestTypes: string[]
-  watchRegions: { guName: string; bjdCode?: string | null }[]
+  watchRegions: { guName: string }[]
   txAlertOptin?: boolean
   dailyDigestEnabled?: boolean
   dailyDigestTime?: string | null
@@ -178,13 +181,10 @@ export function useComplexSearch(gu: string | null, q: string) {
   const term = q.trim()
   return useQuery({
     queryKey: ['complexes', gu, term],
-    // gu 선택화(C1 "전체" 탭 기본) — 전체 지역 검색은 검색어가 있을 때만
-    enabled: !!gu || term.length > 0,
-    queryFn: () => {
-      const qs = new URLSearchParams()
-      if (gu) qs.set('gu', gu)
-      if (term) qs.set('q', term)
-      return apiFetch<ComplexSearchResponse>(`/v1/complexes?${qs.toString()}`)
+    enabled: !!gu && term.length >= 2,
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams({ gu: gu!, q: term })
+      return apiFetch<ComplexSearchResponse>(`/v1/complexes?${qs.toString()}`, { signal })
     },
   })
 }

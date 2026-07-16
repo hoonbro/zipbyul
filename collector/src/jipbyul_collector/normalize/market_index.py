@@ -1,4 +1,4 @@
-"""market_index_snapshots upsert + MARKET_INDEX_UPDATED / RATE_DECISION 이벤트."""
+"""market_index_snapshots upsert + 선택적 MARKET_INDEX_UPDATED 이벤트."""
 import logging
 
 logger = logging.getLogger(__name__)
@@ -23,8 +23,9 @@ def upsert_snapshot(
     base_month: str,   # YYYY-MM
     value: float,
     emitter,
+    emit_event: bool = True,
 ) -> bool:
-    """Returns True if new snapshot (→ 이벤트 발행)."""
+    """신규 snapshot 여부를 반환한다. BASE_RATE는 통계값이므로 이벤트를 발행하지 않는다."""
     is_rate = index_code == "BASE_RATE"
     band = None if is_rate else _band(value)
 
@@ -44,12 +45,8 @@ def upsert_snapshot(
     is_insert = row["is_insert"]
     snap_id   = row["id"]
 
-    if is_insert:
-        if is_rate:
-            emitter(conn, "RATE_DECISION", "MARKET_INDEX", snap_id,
-                    None, None, 3, f"RATE:{base_month}:{value}")
-        else:
-            emitter(conn, "MARKET_INDEX_UPDATED", "MARKET_INDEX", snap_id,
-                    "서울", None, 1, f"CSI:{base_month}:{value}")
+    if is_insert and emit_event and not is_rate:
+        emitter(conn, "MARKET_INDEX_UPDATED", "MARKET_INDEX", snap_id,
+                "서울", None, 1, f"CSI:{base_month}:{value}")
 
     return is_insert

@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PreferencesService {
 
     private static final LocalTime DEFAULT_DIGEST_TIME = LocalTime.of(8, 0);
+    private static final LocalTime DEFAULT_DND_START = LocalTime.of(22, 0);
+    private static final LocalTime DEFAULT_DND_END = LocalTime.of(8, 0);
 
     private final JdbcClient jdbcClient;
     private final AnonymousUserService anonymousUserService;
@@ -39,6 +41,10 @@ public class PreferencesService {
     @Transactional
     public PreferencesResponse update(UUID anonymousId, PreferencesRequest req) {
         anonymousUserService.requireActive(anonymousId);
+        boolean wasDigestEnabled = jdbcClient.sql("""
+                SELECT daily_digest_enabled FROM user_preferences WHERE anonymous_id=:id
+                """).param("id", anonymousId).query(Boolean.class).optional().orElse(false);
+        boolean digestEnabled = req.dailyDigestEnabled() == null || req.dailyDigestEnabled();
 
         List<WatchRegionDto> regions = req.watchRegions() == null ? List.of() : req.watchRegions();
         validateRegions(regions);
@@ -66,11 +72,20 @@ public class PreferencesService {
                 .param("alertLevel", req.alertLevel().name())
                 .param("types", typesLiteral)
                 .param("txOptin", req.txAlertOptin() != null && req.txAlertOptin())
-                .param("digestEnabled", req.dailyDigestEnabled() == null || req.dailyDigestEnabled())
+                .param("digestEnabled", digestEnabled)
                 .param("digestTime", req.dailyDigestTime() == null ? DEFAULT_DIGEST_TIME : req.dailyDigestTime())
-                .param("dndStart", req.dndStart())
-                .param("dndEnd", req.dndEnd())
+                .param("dndStart", req.dndStart() == null ? DEFAULT_DND_START : req.dndStart())
+                .param("dndEnd", req.dndEnd() == null ? DEFAULT_DND_END : req.dndEnd())
                 .update();
+
+        if (digestEnabled && !wasDigestEnabled) {
+            jdbcClient.sql("""
+                    INSERT INTO notification_digest_cursor (anonymous_id, last_fanout_seq)
+                    SELECT :id, last_value FROM notification_fanout_sequence WHERE singleton_id=1
+                    ON CONFLICT (anonymous_id) DO UPDATE
+                    SET last_fanout_seq=EXCLUDED.last_fanout_seq, updated_at=now()
+                    """).param("id", anonymousId).update();
+        }
 
         replaceWatchRegions(anonymousId, regions);
         return load(anonymousId);
@@ -78,14 +93,14 @@ public class PreferencesService {
 
     private PreferencesResponse load(UUID anonymousId) {
         List<WatchRegionDto> regions = jdbcClient.sql("""
-                        SELECT w.gu_name, w.bjd_code, rc.sido_name
+                        SELECT w.gu_name, rc.sido_name
                         FROM user_watch_regions w
                         LEFT JOIN region_code rc ON rc.gu_name = w.gu_name AND rc.dong_name IS NULL
                         WHERE w.anonymous_id = :id ORDER BY w.sort_order, w.id
                         """)
                 .param("id", anonymousId)
                 .query((rs, n) -> new WatchRegionDto(
-                        rs.getString("gu_name"), rs.getString("bjd_code"), rs.getString("sido_name")))
+                        rs.getString("gu_name"), rs.getString("sido_name")))
                 .list();
 
         return jdbcClient.sql("""
@@ -118,15 +133,16 @@ public class PreferencesService {
         jdbcClient.sql("DELETE FROM user_watch_regions WHERE anonymous_id = :id")
                 .param("id", anonymousId)
                 .update();
-        Set<WatchRegionDto> unique = new LinkedHashSet<>(regions);
+        Set<String> unique = regions.stream()
+                .map(WatchRegionDto::guName)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         int order = 0;
-        for (WatchRegionDto region : unique) {
+        for (String guName : unique) {
             jdbcClient.sql(
-                    "INSERT INTO user_watch_regions (anonymous_id, gu_name, bjd_code, sort_order)"
-                            + " VALUES (:id, :gu, :bjd, :order)")
+                    "INSERT INTO user_watch_regions (anonymous_id, gu_name, sort_order)"
+                            + " VALUES (:id, :gu, :order)")
                     .param("id", anonymousId)
-                    .param("gu", region.guName())
-                    .param("bjd", blankToNull(region.bjdCode()))
+                    .param("gu", guName)
                     .param("order", order++)
                     .update();
         }
@@ -145,17 +161,6 @@ public class PreferencesService {
                 throw new ApiException(ErrorCode.INVALID_REGION,
                         "지원하지 않는 자치구입니다: " + region.guName());
             }
-            String bjd = blankToNull(region.bjdCode());
-            if (bjd != null) {
-                int found = jdbcClient.sql("SELECT count(*) FROM region_code WHERE bjd_code = :bjd")
-                        .param("bjd", bjd)
-                        .query(Integer.class)
-                        .single();
-                if (found == 0) {
-                    throw new ApiException(ErrorCode.INVALID_REGION,
-                            "지원하지 않는 법정동코드입니다: " + bjd);
-                }
-            }
         }
     }
 
@@ -166,7 +171,4 @@ public class PreferencesService {
         return "{" + types.stream().map(Enum::name).collect(Collectors.joining(",")) + "}";
     }
 
-    private String blankToNull(String s) {
-        return (s == null || s.isBlank()) ? null : s;
-    }
 }

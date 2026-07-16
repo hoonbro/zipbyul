@@ -111,7 +111,7 @@ def test_lh_detail_uses_actual_application_dates_and_rental_supply_rows():
     assert out["target_groups"] == ["YOUTH"]
     assert out["regions"] == [{"gu_name": "강동구"}]
     assert out["schedules"][0] == {
-        "event_type": "APPLICATION",
+        "schedule_type": "APPLICATION",
         "starts_at": "2026-07-06T10:00:00+09:00",
         "ends_at": "2026-07-08T16:00:00+09:00",
         "label": "청약 접수",
@@ -123,6 +123,21 @@ def test_lh_detail_uses_actual_application_dates_and_rental_supply_rows():
     assert offering["deposit_min_won"] == 21_000_000
     assert offering["monthly_rent_min_won"] == 85_000
     assert out["attachments"][0]["file_name"] == "공고문.pdf"
+
+
+def test_lh_list_fallback_drops_inverted_application_start():
+    item = {
+        "PAN_NM": "정정공고",
+        "PAN_DT": "20260119",
+        "PAN_SS": "접수마감",
+        "PAN_NT_ST_DT": "2026.06.02",
+        "CLSG_DT": "2026.02.06",
+    }
+
+    out = _detail_fields(item, [{}, {}], [{}, {}], ())
+
+    assert out["apply_start"] is None
+    assert out["apply_end"] == "2026-02-06"
 
 
 def test_parse_date_formats():
@@ -160,7 +175,7 @@ def test_map_mdl_unit_handles_missing_and_commas():
     assert _map_mdl_unit({})["area_m2"] is None
 
 
-def test_pblpvtrent_fields_maps_youth_safe_house():
+def test_pblpvtrent_fields_excludes_generic_public_support_rental():
     item = {
         "PBLANC_NO": "2025850026",
         "HOUSE_NM": "서울은평뉴타운 디에트르 더 퍼스트(3-14BL)",
@@ -173,7 +188,38 @@ def test_pblpvtrent_fields_maps_youth_safe_house():
         "PBLANC_URL": "https://www.applyhome.co.kr/x",
     }
     out = _pblpvtrent_fields(item, _GU_NAMES)
-    assert out["supply_type"] == "YOUTH_SAFE_HOUSE"  # 공공지원민간임대 → 청년안심주택
+    assert out is None
+
+
+def test_pblpvtrent_fields_maps_explicit_youth_safe_house():
+    item = {
+        "PBLANC_NO": "2025850027",
+        "HOUSE_NM": "강동구 청년안심주택 추가모집",
+        "HSSPLY_ADRES": "서울특별시 강동구 성내동 1",
+        "SUBSCRPT_RCEPT_BGNDE": "20250916",
+        "SUBSCRPT_RCEPT_ENDDE": "20250917",
+        "PRZWNER_PRESNATN_DE": "20250922",
+        "PBLANC_URL": "https://www.applyhome.co.kr/youth",
+    }
+    out = _pblpvtrent_fields(item, _GU_NAMES)
+    assert out is not None
+    assert out["supply_type"] == "YOUTH_SAFE_HOUSE"
+    assert out["gu_name"] == "강동구"
+    assert out["dong_name"] == "성내동"
+
+
+def test_pblpvtrent_explicit_fields_are_preserved():
+    item = {
+        "PBLANC_NO": "2025850026",
+        "HOUSE_NM": "은평구 청년안심주택",
+        "HSSPLY_ADRES": "서울특별시 은평구 진관동 144",
+        "SUBSCRPT_RCEPT_BGNDE": "20250916",
+        "SUBSCRPT_RCEPT_ENDDE": "20250917",
+        "PRZWNER_PRESNATN_DE": "20250922",
+        "PBLANC_URL": "https://www.applyhome.co.kr/x",
+    }
+    out = _pblpvtrent_fields(item, _GU_NAMES)
+    assert out is not None
     assert out["gu_name"] == "은평구"
     assert out["dong_name"] == "진관동"
     assert out["source_ref_id"] == "2025850026"

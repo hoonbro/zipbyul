@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -21,10 +23,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class InternalAuthFilter extends OncePerRequestFilter {
 
     private static final String HEADER = "X-Internal-Token";
-    private final String token;
+    private final byte[] token;
 
     public InternalAuthFilter(@Value("${internal.api-token:}") String token) {
-        this.token = token;
+        this.token = token == null || token.isBlank()
+                ? null : token.getBytes(StandardCharsets.UTF_8);
     }
 
     @Override
@@ -35,7 +38,11 @@ public class InternalAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (token == null || token.isBlank() || !token.equals(request.getHeader(HEADER))) {
+        String supplied = request.getHeader(HEADER);
+        boolean authorized = token != null
+                && supplied != null
+                && MessageDigest.isEqual(token, supplied.getBytes(StandardCharsets.UTF_8));
+        if (!authorized) {
             String traceId = UUID.randomUUID().toString();
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);

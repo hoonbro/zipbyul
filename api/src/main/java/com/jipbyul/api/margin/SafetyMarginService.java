@@ -73,7 +73,8 @@ public class SafetyMarginService {
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price_manwon) AS median_price,
                            count(*) AS sample_count
                     FROM real_estate_transactions t
-                    WHERE ha.supply_type = 'UNRANKED' AND ha.complex_norm IS NOT NULL
+                    WHERE t.cancelled = false
+                      AND ha.supply_type = 'UNRANKED' AND ha.complex_norm IS NOT NULL
                       AND regexp_replace(t.complex_name, '[[:space:]()0-9차]', '', 'g') = ha.complex_norm
                       AND t.trade_type = 'SALE'
                       AND t.area_m2 BETWEEN au.area_m2 - :tol AND au.area_m2 + :tol
@@ -83,7 +84,8 @@ public class SafetyMarginService {
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price_manwon) AS median_price,
                            count(*) AS sample_count
                     FROM real_estate_transactions t
-                    WHERE ha.dong_name IS NOT NULL AND t.dong_name = ha.dong_name
+                    WHERE t.cancelled = false
+                      AND ha.dong_name IS NOT NULL AND t.dong_name = ha.dong_name
                       AND t.trade_type = 'PRESALE'
                       AND t.area_m2 BETWEEN au.area_m2 - :tol AND au.area_m2 + :tol
                       AND t.contract_date >= :since
@@ -92,7 +94,7 @@ public class SafetyMarginService {
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price_manwon) AS median_price,
                            count(*) AS sample_count
                     FROM real_estate_transactions t
-                    WHERE t.gu_name = ha.gu_name
+                    WHERE t.cancelled = false AND t.gu_name = ha.gu_name
                       AND t.trade_type = 'PRESALE'
                       AND t.area_m2 BETWEEN au.area_m2 - :tol AND au.area_m2 + :tol
                       AND t.contract_date >= :sincePresaleGu
@@ -101,7 +103,8 @@ public class SafetyMarginService {
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price_manwon) AS median_price,
                            count(*) AS sample_count
                     FROM real_estate_transactions t
-                    WHERE ha.dong_name IS NOT NULL AND t.dong_name = ha.dong_name
+                    WHERE t.cancelled = false
+                      AND ha.dong_name IS NOT NULL AND t.dong_name = ha.dong_name
                       AND t.trade_type = 'SALE'
                       AND t.build_year >= :buildYearMin
                       AND t.area_m2 BETWEEN au.area_m2 - :tol AND au.area_m2 + :tol
@@ -111,7 +114,7 @@ public class SafetyMarginService {
                     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price_manwon) AS median_price,
                            count(*) AS sample_count
                     FROM real_estate_transactions t
-                    WHERE t.gu_name = ha.gu_name
+                    WHERE t.cancelled = false AND t.gu_name = ha.gu_name
                       AND t.trade_type = 'SALE'
                       AND t.build_year >= :buildYearMin
                       AND t.area_m2 BETWEEN au.area_m2 - :tol AND au.area_m2 + :tol

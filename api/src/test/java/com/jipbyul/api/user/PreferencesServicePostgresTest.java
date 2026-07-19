@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
-import com.jipbyul.api.user.dto.PreferencesRequest;
-import com.jipbyul.api.user.dto.WatchRegionDto;
+import com.jipbyul.api.user.adapter.out.jdbc.JdbcPreferenceStore;
+import com.jipbyul.api.user.application.api.PreferenceCommand;
+import com.jipbyul.api.user.domain.AlertLevel;
+import com.jipbyul.api.user.domain.InterestType;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
@@ -23,17 +25,18 @@ class PreferencesServicePostgresTest extends PostgresIntegrationTestSupport {
         String guName = jdbcClient.sql("""
                 SELECT gu_name FROM region_code WHERE is_active ORDER BY gu_name LIMIT 1
                 """).query(String.class).single();
-        PreferencesService service = new PreferencesService(jdbcClient, new AnonymousUserService(jdbcClient));
+        PreferencesService service = new PreferencesService(
+                new JdbcPreferenceStore(jdbcClient), new AnonymousUserService(jdbcClient));
 
-        var response = service.update(id, new PreferencesRequest(
+        var response = service.update(id, new PreferenceCommand(
                 AlertLevel.IMPORTANT_ONLY,
                 List.of(InterestType.PRIVATE_SALE_SUB),
                 false,
                 true,
                 LocalTime.of(8, 0),
-                null,
-                null,
-                List.of(new WatchRegionDto(guName, null))));
+                LocalTime.of(22, 0),
+                LocalTime.of(8, 0),
+                List.of(guName)));
 
         assertThat(response.dndStart()).isEqualTo(LocalTime.of(22, 0));
         assertThat(response.dndEnd()).isEqualTo(LocalTime.of(8, 0));

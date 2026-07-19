@@ -2,6 +2,8 @@ package com.jipbyul.api.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jipbyul.api.retention.adapter.out.jdbc.JdbcRetentionStore;
+import com.jipbyul.api.retention.application.service.ApiRetentionService;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -80,7 +82,7 @@ class ApiRetentionServicePostgresTest extends PostgresIntegrationTestSupport {
                 VALUES (:inbox, :device, 'FCM', 'PUSH', 'PENDING', now())
                 """).param("inbox", blockedInboxId).param("device", deviceId).update();
 
-        var result = new ApiRetentionService(jdbcClient).runOnce();
+        var result = new ApiRetentionService(new JdbcRetentionStore(jdbcClient)).runOnce();
 
         assertThat(result.deliveries()).isEqualTo(1);
         assertThat(result.inboxes()).isEqualTo(1);

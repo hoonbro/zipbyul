@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronLeft, FileWarning } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { MarginBadge } from '../components/MarginBadge'
-import { Button, DdayBadge, ErrorState, LoadingSwitch, PartialFailureToast, Skeleton, TagBadge, cx } from '../components/ui'
+import { Button, DdayBadge, ErrorState, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
 import { SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncement } from '../lib/hooks'
 import type { AnnouncementMargin } from '../lib/types'
@@ -165,24 +165,21 @@ function MarginSection({ margin }: { margin: AnnouncementMargin }) {
   )
 }
 
-/** X4 — 마진만 실패(공고·일정 정상) 부분 실패 카드. */
-function MarginUnavailableCard({ onRetry }: { onRetry: () => void }) {
+/** 주택형·분양가 입력 데이터가 없어 안전마진을 계산할 수 없는 정상 상태. */
+function MarginUnavailableCard() {
   return (
     <div className="rounded-card border border-dashed border-line-float p-4 text-center">
-      <p className="text-[13px] font-extrabold text-muted">안전마진을 불러오지 못했어요</p>
+      <p className="text-[13px] font-extrabold text-muted">안전마진 분석 정보가 없어요</p>
       <p className="mt-1 text-[11px] leading-[1.55] text-faint">
-        공고 정보와 일정은 정상입니다. 마진 분석만 잠시 후 다시 시도해 주세요.
+        분양가 또는 주택형 정보가 제공되지 않아 안전마진을 계산할 수 없습니다.
       </p>
-      <Button variant="secondary" onClick={onRetry} className="mt-3 h-8 px-4 text-xs">
-        다시 시도
-      </Button>
     </div>
   )
 }
 
 export default function AnnouncementDetail() {
   const { id } = useParams()
-  const { data, isLoading, isError, refetch } = useAnnouncement(Number(id))
+  const { data, isLoading, isError } = useAnnouncement(Number(id))
   const navigate = useNavigate()
 
   if (isLoading) {
@@ -249,7 +246,7 @@ export default function AnnouncementDetail() {
         <SummaryPill label="안전마진">
           <MarginBadge
             grade={data.margin?.representativeGrade}
-            fallbackLabel={marginFallback(data.supplyType)}
+            fallbackLabel={marginFallback(data.supplyType) ?? (marginMissing ? '분석 불가' : undefined)}
           />
         </SummaryPill>
         <SummaryPill label="출처">
@@ -260,7 +257,7 @@ export default function AnnouncementDetail() {
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
           {data.margin && data.margin.units.length > 0 && <MarginSection margin={data.margin} />}
-          {marginMissing && <MarginUnavailableCard onRetry={() => refetch()} />}
+          {marginMissing && <MarginUnavailableCard />}
 
           {data.summary && Object.keys(data.summary).length > 0 && (
             <dl className="rounded-card border border-line-card bg-surface px-4">
@@ -289,8 +286,6 @@ export default function AnnouncementDetail() {
           )}
         </section>
       </div>
-
-      {marginMissing && <PartialFailureToast onRetry={() => refetch()} />}
 
       <div className="flex gap-2">
         <Button size="cta" className="flex-1" onClick={() => navigate('/settings')}>

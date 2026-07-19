@@ -1,8 +1,8 @@
 package com.jipbyul.api.watch;
 
-import com.jipbyul.api.user.AnonymousUserService;
+import com.jipbyul.api.user.application.api.ActiveUserGuard;
 import com.jipbyul.api.watch.dto.ComplexSummaryItem;
-import com.jipbyul.api.watch.dto.RegionSummaryItem;
+import com.jipbyul.api.watch.application.api.RegionSummaryItem;
 import com.jipbyul.api.watch.dto.WatchComplexAlertRequest;
 import com.jipbyul.api.watch.dto.WatchComplexRequest;
 import jakarta.validation.Valid;
@@ -25,9 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class WatchController {
 
     private final WatchService watchService;
-    private final AnonymousUserService anonymousUserService;
+    private final ActiveUserGuard anonymousUserService;
 
-    public WatchController(WatchService watchService, AnonymousUserService anonymousUserService) {
+    public WatchController(WatchService watchService, ActiveUserGuard anonymousUserService) {
         this.watchService = watchService;
         this.anonymousUserService = anonymousUserService;
     }

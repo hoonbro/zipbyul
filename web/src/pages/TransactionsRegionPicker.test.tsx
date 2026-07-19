@@ -50,4 +50,37 @@ describe('Transactions region picker', () => {
     expect(screen.queryByText('내 관심지역')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /서울 전체/ })).toBeInTheDocument()
   })
+
+  it('supports household count slider and exact range inputs', () => {
+    render(
+      <MemoryRouter initialEntries={['/transactions']}>
+        <Transactions />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '필터' }))
+
+    expect(screen.getByRole('slider', { name: '세대수 최소' })).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: '세대수 최대' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: '최소 세대수' }), {
+      target: { value: '350' },
+    })
+    fireEvent.change(screen.getByRole('spinbutton', { name: '최대 세대수' }), {
+      target: { value: '1200' },
+    })
+
+    expect(screen.getByText('350~1,200세대')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '아파트' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.change(screen.getByRole('slider', { name: '세대수 최대' }), {
+      target: { value: '2000' },
+    })
+    expect(screen.getByText('350~2,000세대')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: '최대 세대수' }), {
+      target: { value: '12000' },
+    })
+    expect(screen.getByText('350~12,000세대')).toBeInTheDocument()
+  })
 })

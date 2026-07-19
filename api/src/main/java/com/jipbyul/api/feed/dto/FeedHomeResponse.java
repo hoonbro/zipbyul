@@ -1,8 +1,8 @@
 package com.jipbyul.api.feed.dto;
 
-import com.jipbyul.api.marketindex.dto.MarketOutlookCard;
-import com.jipbyul.api.transaction.dto.RecentTransactionsResponse.Item;
-import com.jipbyul.api.watch.dto.RegionSummaryItem;
+import com.jipbyul.api.marketindex.application.api.MarketOutlookCard;
+import com.jipbyul.api.transaction.application.api.RecentTransactionsResponse.Item;
+import com.jipbyul.api.watch.application.api.RegionSummaryItem;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;

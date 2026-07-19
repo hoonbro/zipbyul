@@ -1,6 +1,6 @@
 package com.jipbyul.api.transaction;
 
-import com.jipbyul.api.region.RegionScope;
+import com.jipbyul.api.region.domain.RegionScope;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -15,6 +15,9 @@ public record TransactionFilter(
         List<String> bjdCodes,
         RegionScope scope,
         String tradeType,
+        List<String> propertyTypes,
+        Long householdCountMin,
+        Long householdCountMax,
         Double areaMin,
         Double areaMax,
         Long priceMin,
@@ -32,6 +35,7 @@ public record TransactionFilter(
 
     public static TransactionFilter empty() {
         return new TransactionFilter(null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null);
     }
 }

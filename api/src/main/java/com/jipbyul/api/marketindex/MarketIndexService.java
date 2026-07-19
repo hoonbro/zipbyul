@@ -2,11 +2,12 @@ package com.jipbyul.api.marketindex;
 
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
+import com.jipbyul.api.marketindex.application.api.MarketOutlookCard;
+import com.jipbyul.api.marketindex.application.api.MarketOutlookQuery;
 import com.jipbyul.api.marketindex.dto.HousePriceOutlookResponse;
 import com.jipbyul.api.marketindex.dto.HousePriceOutlookResponse.Current;
 import com.jipbyul.api.marketindex.dto.HousePriceOutlookResponse.Point;
 import com.jipbyul.api.marketindex.dto.HousePriceOutlookResponse.Source;
-import com.jipbyul.api.marketindex.dto.MarketOutlookCard;
 import com.jipbyul.api.marketindex.dto.SelfIndexResponse;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -16,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
-public class MarketIndexService {
+public class MarketIndexService implements MarketOutlookQuery {
 
     private static final String DEFAULT_HOUSE_PRICE_REGION = "SEOUL";
     private static final Map<String, String> HOUSE_PRICE_INDEX_CODES =
@@ -105,6 +106,7 @@ public class MarketIndexService {
     }
 
     /** 홈 피드용 요약 카드 (출처 URL 포함). */
+    @Override
     public MarketOutlookCard housePriceOutlookCard() {
         HousePriceOutlookResponse r = housePriceOutlook();
         String sourceUrl = jdbcClient.sql("""

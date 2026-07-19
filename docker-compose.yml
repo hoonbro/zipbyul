@@ -37,10 +37,6 @@ services:
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      # V2 단계 전환 1~2: 기기별 delivery와 통합 inbox 읽기만 활성화한다.
-      # fan-out은 NOTIFICATION_FANOUT_V2_ENABLED를 명시하기 전까지 legacy를 유지한다.
-      NOTIFICATION_DELIVERY_V2_ENABLED: ${NOTIFICATION_DELIVERY_V2_ENABLED:-true}
-      NOTIFICATION_INBOX_READ_V2_ENABLED: ${NOTIFICATION_INBOX_READ_V2_ENABLED:-true}
     volumes: ["./secrets:/run/secrets:ro"]
     depends_on:
       postgres: { condition: service_healthy }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jipbyul.api.common.ApiException;
+import com.jipbyul.api.complex.adapter.out.jdbc.JdbcComplexQueryStore;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
 import com.jipbyul.api.transaction.TransactionService;
 import java.sql.Connection;
@@ -21,8 +22,9 @@ class ComplexRegistryPostgresTest extends PostgresIntegrationTestSupport {
 
     @BeforeEach
     void setUp() {
-        jdbcClient.sql("DELETE FROM housing_complex WHERE gu_name='검색구'").update();
-        service = new ComplexService(jdbcClient, new TransactionService(jdbcClient));
+        jdbcClient.sql("DELETE FROM housing_complex WHERE gu_name IN ('검색구', '다른구')").update();
+        service = new ComplexService(
+                new JdbcComplexQueryStore(jdbcClient), new TransactionService(jdbcClient));
     }
 
     @Test
@@ -76,15 +78,30 @@ class ComplexRegistryPostgresTest extends PostgresIntegrationTestSupport {
     }
 
     @Test
-    void controllerRequiresGuAndTwoCharacterQuery() {
+    void controllerAllowsAllRegionsAndRequiresTwoCharacterQuery() {
         ComplexController controller = new ComplexController(service);
 
-        assertThatThrownBy(() -> controller.search("", "검색"))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("자치구");
+        assertThat(controller.search(null, "검색")).isNotNull();
         assertThatThrownBy(() -> controller.search("검색구", "검"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("두 글자");
+    }
+
+    @Test
+    void searchWithoutGuFindsComplexesAcrossRegions() {
+        jdbcClient.sql("""
+                INSERT INTO housing_complex
+                    (gu_name, complex_norm, display_name, transaction_count, source_count)
+                VALUES
+                    ('검색구', '전체검색단지하나', '전체 검색 단지 하나', 2, 1),
+                    ('다른구', '전체검색단지둘', '전체 검색 단지 둘', 1, 1)
+                """).update();
+
+        assertThat(service.search(null, "전체 검색").items())
+                .extracting(item -> item.guName())
+                .containsExactlyInAnyOrder("검색구", "다른구");
+        assertThat(service.search("검색구", "전체 검색").items())
+                .allMatch(item -> item.guName().equals("검색구"));
     }
 
     @Test

@@ -39,6 +39,19 @@ const MARGIN_GRADES = [
 
 const STATUS_LABELS: Record<string, string> = { OPEN: '접수중', UPCOMING: '접수 예정', CLOSED: '마감' }
 
+const PRESENTATION_TYPES = [
+  { value: 'SALE', label: '분양' },
+  { value: 'COMPLEX_RENTAL', label: '단지형 임대' },
+  { value: 'SCATTERED_RENTAL', label: '매입·전세임대' },
+] as const
+
+const SUPPLY_COUNT_RANGES = [
+  { label: '50세대 미만', min: null, max: 49 },
+  { label: '50–99세대', min: 50, max: 99 },
+  { label: '100–299세대', min: 100, max: 299 },
+  { label: '300세대 이상', min: 300, max: null },
+] as const
+
 const RENTAL_SUPPLY_TYPES = new Set([
   'HAPPY_HOUSE',
   'NATIONAL_RENTAL',
@@ -51,12 +64,24 @@ const RENTAL_SUPPLY_TYPES = new Set([
 interface AnnFilters {
   regions: string[]
   supplyTypes: string[]
+  presentationType: '' | 'SALE' | 'COMPLEX_RENTAL' | 'SCATTERED_RENTAL'
+  supplyCountMin: number | null
+  supplyCountMax: number | null
   marginGrades: string[]
   status: '' | 'OPEN' | 'UPCOMING' | 'CLOSED'
   deadlineWithin: number | null
 }
 
-const EMPTY_FILTERS: AnnFilters = { regions: [], supplyTypes: [], marginGrades: [], status: '', deadlineWithin: null }
+const EMPTY_FILTERS: AnnFilters = {
+  regions: [],
+  supplyTypes: [],
+  presentationType: '',
+  supplyCountMin: null,
+  supplyCountMax: null,
+  marginGrades: [],
+  status: '',
+  deadlineWithin: null,
+}
 
 function ddayOf(iso: string | null): number | null {
   if (!iso) return null
@@ -103,6 +128,9 @@ function toParams(f: AnnFilters, scope: RegionScope | undefined): AnnouncementPa
     regions: f.regions.length > 0 ? f.regions : undefined,
     scope: f.regions.length > 0 ? undefined : scope,
     supplyTypes: f.supplyTypes.length > 0 ? f.supplyTypes : undefined,
+    presentationType: f.presentationType || undefined,
+    supplyCountMin: f.supplyCountMin ?? undefined,
+    supplyCountMax: f.supplyCountMax ?? undefined,
     marginGrades: f.marginGrades.length > 0 ? f.marginGrades : undefined,
     status: f.status || undefined,
     deadlineWithin: f.deadlineWithin ?? undefined,
@@ -191,6 +219,42 @@ function AnnouncementFilterSheet({ initial, scope, onApply, onClose }: {
           </div>
         </FilterSection>
 
+        <FilterSection label="매물유형">
+          <div className="flex flex-wrap gap-1.5">
+            {PRESENTATION_TYPES.map((type) => (
+              <FilterChip
+                key={type.value}
+                selected={d.presentationType === type.value}
+                onClick={() => set({
+                  presentationType: d.presentationType === type.value ? '' : type.value,
+                })}
+              >
+                {type.label}
+              </FilterChip>
+            ))}
+          </div>
+        </FilterSection>
+
+        <FilterSection label="세대수">
+          <div className="flex flex-wrap gap-1.5">
+            {SUPPLY_COUNT_RANGES.map((range) => (
+              <FilterChip
+                key={range.label}
+                selected={d.supplyCountMin === range.min && d.supplyCountMax === range.max}
+                onClick={() => {
+                  const selected = d.supplyCountMin === range.min && d.supplyCountMax === range.max
+                  set({
+                    supplyCountMin: selected ? null : range.min,
+                    supplyCountMax: selected ? null : range.max,
+                  })
+                }}
+              >
+                {range.label}
+              </FilterChip>
+            ))}
+          </div>
+        </FilterSection>
+
         <FilterSection label="안전마진 등급">
           <div className="flex gap-1.5">
             {MARGIN_GRADES.map((g) => (
@@ -270,6 +334,9 @@ export default function Announcements() {
   const filters: AnnFilters = {
     regions: csv('regions'),
     supplyTypes: csv('supplyTypes'),
+    presentationType: (searchParams.get('presentationType') ?? '') as AnnFilters['presentationType'],
+    supplyCountMin: searchParams.get('supplyCountMin') ? Number(searchParams.get('supplyCountMin')) : null,
+    supplyCountMax: searchParams.get('supplyCountMax') ? Number(searchParams.get('supplyCountMax')) : null,
     marginGrades: csv('marginGrades'),
     status: statusParam == null
       ? 'OPEN'
@@ -301,6 +368,9 @@ export default function Announcements() {
     patchParams({
       regions: f.regions.join(',') || null,
       supplyTypes: f.supplyTypes.join(',') || null,
+      presentationType: f.presentationType || null,
+      supplyCountMin: f.supplyCountMin != null ? String(f.supplyCountMin) : null,
+      supplyCountMax: f.supplyCountMax != null ? String(f.supplyCountMax) : null,
       marginGrades: f.marginGrades.join(',') || null,
       status: f.status || 'ALL',
       deadlineWithin: f.deadlineWithin != null ? String(f.deadlineWithin) : null,
@@ -318,6 +388,21 @@ export default function Announcements() {
       label: SUPPLY_TYPE_LABELS[s] ?? s,
       remove: () => patchParams({ supplyTypes: filters.supplyTypes.filter((x) => x !== s).join(',') || null }),
     })),
+    ...(filters.presentationType
+      ? [{
+          label: PRESENTATION_TYPES.find((type) => type.value === filters.presentationType)?.label
+            ?? filters.presentationType,
+          remove: () => patchParams({ presentationType: null }),
+        }]
+      : []),
+    ...(filters.supplyCountMin != null || filters.supplyCountMax != null
+      ? [{
+          label: SUPPLY_COUNT_RANGES.find(
+            (range) => range.min === filters.supplyCountMin && range.max === filters.supplyCountMax,
+          )?.label ?? '세대수',
+          remove: () => patchParams({ supplyCountMin: null, supplyCountMax: null }),
+        }]
+      : []),
     ...filters.marginGrades.map((g) => ({
       label: `마진 ${MARGIN_GRADES.find((m) => m.value === g)?.label ?? g}`,
       remove: () => patchParams({ marginGrades: filters.marginGrades.filter((x) => x !== g).join(',') || null }),

@@ -2,6 +2,7 @@ package com.jipbyul.api.user;
 
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
+import com.jipbyul.api.user.application.api.ActiveUserGuard;
 import com.jipbyul.api.user.dto.AnonymousUserResponse;
 import com.jipbyul.api.user.dto.DataPreview;
 import java.util.UUID;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class AnonymousUserService {
+public class AnonymousUserService implements ActiveUserGuard {
 
     private final JdbcClient jdbcClient;
 
@@ -42,6 +43,7 @@ public class AnonymousUserService {
 
     /** 식별자가 존재하고 ACTIVE인지 확인하고 last_seen_at을 갱신한다. 아니면 NOT_FOUND. */
     @Transactional
+    @Override
     public void requireActive(UUID anonymousId) {
         String status = jdbcClient.sql("SELECT status FROM anonymous_users WHERE anonymous_id = :id")
                 .param("id", anonymousId)

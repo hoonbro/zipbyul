@@ -1,5 +1,7 @@
 package com.jipbyul.api.user;
 
+import com.jipbyul.api.user.domain.InterestMatching;
+import com.jipbyul.api.user.domain.InterestType;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Set;

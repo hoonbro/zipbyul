@@ -121,6 +121,9 @@ export interface AnnouncementParams {
   scope?: RegionScope
   supplyType?: string
   supplyTypes?: string[]
+  presentationType?: 'SALE' | 'COMPLEX_RENTAL' | 'SCATTERED_RENTAL'
+  supplyCountMin?: number
+  supplyCountMax?: number
   marginGrades?: string[]
   status?: 'OPEN' | 'UPCOMING' | 'CLOSED'
   deadlineWithin?: number
@@ -135,6 +138,9 @@ export function useAnnouncements(params: AnnouncementParams) {
   if (params.scope) qs.set('scope', params.scope)
   if (params.supplyType) qs.set('supplyType', params.supplyType)
   for (const s of params.supplyTypes ?? []) qs.append('supplyTypes', s)
+  if (params.presentationType) qs.set('presentationType', params.presentationType)
+  if (params.supplyCountMin != null) qs.set('supplyCountMin', String(params.supplyCountMin))
+  if (params.supplyCountMax != null) qs.set('supplyCountMax', String(params.supplyCountMax))
   for (const g of params.marginGrades ?? []) qs.append('marginGrades', g)
   if (params.status) qs.set('status', params.status)
   if (params.deadlineWithin != null) qs.set('deadlineWithin', String(params.deadlineWithin))
@@ -181,9 +187,10 @@ export function useComplexSearch(gu: string | null, q: string) {
   const term = q.trim()
   return useQuery({
     queryKey: ['complexes', gu, term],
-    enabled: !!gu && term.length >= 2,
+    enabled: term.length >= 2,
     queryFn: ({ signal }) => {
-      const qs = new URLSearchParams({ gu: gu!, q: term })
+      const qs = new URLSearchParams({ q: term })
+      if (gu) qs.set('gu', gu)
       return apiFetch<ComplexSearchResponse>(`/v1/complexes?${qs.toString()}`, { signal })
     },
   })
@@ -253,6 +260,9 @@ export interface RecentTransactionParams {
   bjdCodes?: string[]
   scope?: RegionScope
   tradeType?: string
+  propertyTypes?: ('APARTMENT' | 'OFFICETEL' | 'MULTI_FAMILY')[]
+  householdCountMin?: number
+  householdCountMax?: number
   areaMin?: number
   areaMax?: number
   priceMin?: number
@@ -277,6 +287,9 @@ export function useRecentTransactions(params: RecentTransactionParams) {
   for (const code of params.bjdCodes ?? []) qs.append('bjdCodes', code)
   if (params.scope) qs.set('scope', params.scope)
   if (params.tradeType) qs.set('tradeType', params.tradeType)
+  for (const type of params.propertyTypes ?? []) qs.append('propertyTypes', type)
+  if (params.householdCountMin != null) qs.set('householdCountMin', String(params.householdCountMin))
+  if (params.householdCountMax != null) qs.set('householdCountMax', String(params.householdCountMax))
   if (params.areaMin != null) qs.set('areaMin', String(params.areaMin))
   if (params.areaMax != null) qs.set('areaMax', String(params.areaMax))
   if (params.priceMin != null) qs.set('priceMin', String(params.priceMin))

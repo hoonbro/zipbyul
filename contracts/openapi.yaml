@@ -904,6 +904,8 @@ paths:
         - { name: presentationType, in: query, schema: { type: string, enum: [SALE, COMPLEX_RENTAL, SCATTERED_RENTAL] } }
         - { name: recruitmentType, in: query, schema: { type: string, enum: [NEW, WAITLIST, ADDITIONAL, ROLLING] } }
         - { name: targetGroups, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: YOUTH/NEWLYWED 등 모집 대상 }
+        - { name: supplyCountMin, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 총 모집 세대수 하한(이상) }
+        - { name: supplyCountMax, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 총 모집 세대수 상한(이하) }
         - { name: marginGrades, in: query, schema: { type: array, items: { type: string, enum: [HIGH, MID, LOW, UNAVAILABLE] } }, style: form, explode: true, description: 안전마진 등급 필터(F1/F4). 등급은 조회 시 계산되므로 후보 500건 캡 내에서 걸러짐 }
         - { name: status, in: query, schema: { type: string, enum: [OPEN, UPCOMING, CLOSED] }, description: 접수 상태(F1). OPEN=접수중 · UPCOMING=접수 예정 · CLOSED=마감 }
         - { name: deadlineWithin, in: query, schema: { type: integer }, description: '마감까지 D-N 이내(F1. 예 3, 7)' }
@@ -933,6 +935,9 @@ paths:
         - { name: bjdCodes, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: 실거래 목록 조회용 다중 법정동코드. 관심지역·알림 설정과 별개이며 bjdCode·region보다 우선 }
         - { name: scope, in: query, schema: { type: string, enum: [ALL, SEOUL, GYEONGGI, WATCH] }, description: 지역범위 프리셋(RG5/RG6 「더 넓게 보기」). bjdCodes와 배타 — 같이 오면 bjdCodes 우선. WATCH는 X-Anonymous-Id 헤더 필요 }
         - { name: tradeType, in: query, schema: { type: string, enum: [SALE, JEONSE, MONTHLY, PRESALE] }, description: 거래유형 }
+        - { name: propertyTypes, in: query, schema: { type: array, items: { type: string, enum: [APARTMENT, OFFICETEL, MULTI_FAMILY] } }, style: form, explode: true, description: '매물유형 다중 선택. APARTMENT=아파트 · OFFICETEL=오피스텔 · MULTI_FAMILY=연립·다세대' }
+        - { name: householdCountMin, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 'K-apt 총세대수 하한(이상). 값이 확인된 아파트 단지만 대상' }
+        - { name: householdCountMax, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 'K-apt 총세대수 상한(이하). 값이 확인된 아파트 단지만 대상' }
         - { name: areaMin, in: query, schema: { type: number }, description: '전용면적 하한(㎡, 이상)' }
         - { name: areaMax, in: query, schema: { type: number }, description: '전용면적 상한(㎡, 미만)' }
         - { name: priceMin, in: query, schema: { type: integer, format: int64 }, description: '거래금액 하한(만원, 이상)' }
@@ -955,9 +960,9 @@ paths:
   /v1/complexes:
     get:
       tags: [serving]
-      summary: 단지 레지스트리 검색(C1/C2 — 자치구 필수, 최대 20건)
+      summary: 단지 레지스트리 검색(C1/C2 — 전체 지역 기본, 최대 20건)
       parameters:
-        - { name: gu, in: query, required: true, schema: { type: string, minLength: 1 }, description: 자치구(시군구) }
+        - { name: gu, in: query, schema: { type: string, minLength: 1 }, description: 선택 자치구(시군구). 없으면 전체 지역 검색 }
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2 }, description: 단지명 부분 검색어. 두 글자 이상 }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ComplexSearchResponse' } } } }

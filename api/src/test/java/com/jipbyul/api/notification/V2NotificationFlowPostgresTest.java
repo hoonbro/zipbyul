@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jipbyul.api.margin.SafetyMarginService;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jipbyul.api.notification.push.PushResult;
-import com.jipbyul.api.notification.push.PushSender;
-import com.jipbyul.api.notification.push.PushTarget;
+import com.jipbyul.api.notification.application.port.out.PushSender;
+import com.jipbyul.api.notification.adapter.out.jdbc.JdbcNotificationInboxStore;
+import com.jipbyul.api.notification.application.service.NotificationInboxService;
+import com.jipbyul.api.notification.domain.PushResult;
+import com.jipbyul.api.notification.domain.PushTarget;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
 import com.jipbyul.api.user.AnonymousUserService;
 import java.time.Duration;
@@ -51,7 +53,7 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
 
         OutboxClaimer eventClaimer = new OutboxClaimer(jdbcClient, 10);
         NotificationDispatcher dispatcher = new NotificationDispatcher(
-                jdbcClient, eventClaimer, List.of(), new SafetyMarginService(jdbcClient));
+                jdbcClient, new SafetyMarginService(jdbcClient));
         fanoutService = new V2FanoutService(
                 jdbcClient, eventClaimer, dispatcher, new DataSourceTransactionManager(dataSource));
     }
@@ -187,8 +189,9 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
                 Duration.ofSeconds(30), Duration.ofMinutes(30));
         assertThat(new V2DeliveryService(deliveryClaimer, List.of(sender)).runOnce()).isEqualTo(2);
 
+        AnonymousUserService users = new AnonymousUserService(jdbcClient);
         NotificationController controller = new NotificationController(
-                jdbcClient, new AnonymousUserService(jdbcClient), true);
+                new NotificationInboxService(new JdbcNotificationInboxStore(jdbcClient), users));
         var inbox = controller.list(anonymousId, 30);
 
         assertThat(inbox).hasSize(1);
@@ -223,9 +226,7 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
         fanoutService.runOnce();
         V2DigestService digestService = new V2DigestService(
                 jdbcClient,
-                new NotificationDispatcher(
-                        jdbcClient, new OutboxClaimer(jdbcClient, 10), List.of(),
-                        new SafetyMarginService(jdbcClient)),
+                new NotificationDispatcher(jdbcClient, new SafetyMarginService(jdbcClient)),
                 new ObjectMapper(),
                 new DataSourceTransactionManager(dataSource));
 
@@ -359,6 +360,24 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
         assertThat(fanoutService.runOnce()).isEqualTo(1);
         assertThat(count("notification_inbox")).isZero();
         assertThat(count("notification_delivery")).isZero();
+    }
+
+    @Test
+    void monthlyRentTransactionFansOutWithoutNumericTypeCastFailure() {
+        configureTransactionAlerts(true);
+        long transactionId = insertTransactionEvent(false);
+        jdbcClient.sql("""
+                UPDATE real_estate_transactions
+                SET trade_type='MONTHLY', monthly_rent_manwon=45
+                WHERE id=:id
+                """).param("id", transactionId).update();
+
+        assertThat(fanoutService.runOnce()).isEqualTo(1);
+
+        assertThat(jdbcClient.sql("SELECT status FROM domain_event ORDER BY id DESC LIMIT 1")
+                .query(String.class).single()).isEqualTo("DONE");
+        assertThat(jdbcClient.sql("SELECT body FROM notification_inbox")
+                .query(String.class).single()).contains("45만");
     }
 
     @Test

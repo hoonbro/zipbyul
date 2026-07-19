@@ -4,9 +4,9 @@ import com.jipbyul.api.calendar.dto.CalendarItemDto;
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.common.Times;
-import com.jipbyul.api.margin.SafetyMarginService;
-import com.jipbyul.api.margin.dto.AnnouncementMargin;
-import com.jipbyul.api.region.RegionScope;
+import com.jipbyul.api.margin.application.api.AnnouncementMargin;
+import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
+import com.jipbyul.api.region.domain.RegionScope;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -20,9 +20,9 @@ import org.springframework.stereotype.Service;
 public class CalendarService {
 
     private final JdbcClient jdbcClient;
-    private final SafetyMarginService marginService;
+    private final SafetyMarginQuery marginService;
 
-    public CalendarService(JdbcClient jdbcClient, SafetyMarginService marginService) {
+    public CalendarService(JdbcClient jdbcClient, SafetyMarginQuery marginService) {
         this.jdbcClient = jdbcClient;
         this.marginService = marginService;
     }
@@ -64,7 +64,7 @@ public class CalendarService {
                     + "WHERE ar.announcement_id=ha.id AND ar.gu_name=:region))");
         }
         if (scope != null && scope != RegionScope.ALL) {
-            sql.append(scope.condition("ci.gu_name"));
+            sql.append(scopeCondition(scope, "ci.gu_name"));
         }
         sql.append(" ORDER BY ci.event_date, ci.event_type");
 
@@ -76,7 +76,7 @@ public class CalendarService {
             spec = spec.param("region", region);
         }
         if (scope == RegionScope.SEOUL || scope == RegionScope.GYEONGGI) {
-            spec = spec.param("scopeSido", scope.sidoCode());
+            spec = spec.param("scopeSido", sidoCode(scope));
         } else if (scope == RegionScope.WATCH) {
             spec = spec.param("scopeAnonId", anonymousId);
         }
@@ -140,5 +140,20 @@ public class CalendarService {
         if (found == 0) {
             throw new ApiException(ErrorCode.INVALID_REGION, "지원하지 않는 자치구입니다: " + guName);
         }
+    }
+
+    private static String scopeCondition(RegionScope scope, String column) {
+        if (scope == RegionScope.WATCH) {
+            return " AND (" + column + " IS NULL OR " + column
+                    + " IN (SELECT gu_name FROM user_watch_regions"
+                    + " WHERE anonymous_id = :scopeAnonId))";
+        }
+        return " AND " + column
+                + " IN (SELECT gu_name FROM region_code"
+                + " WHERE sido_code = :scopeSido AND dong_name IS NULL)";
+    }
+
+    private static String sidoCode(RegionScope scope) {
+        return scope == RegionScope.SEOUL ? "11" : "41";
     }
 }

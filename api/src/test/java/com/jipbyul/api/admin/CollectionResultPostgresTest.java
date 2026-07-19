@@ -3,8 +3,12 @@ package com.jipbyul.api.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jipbyul.api.announcement.dto.AnnouncementSchedule;
+import com.jipbyul.api.admin.adapter.out.jdbc.JdbcCollectionJobStore;
+import com.jipbyul.api.admin.application.service.CollectionJobService;
+import com.jipbyul.api.announcement.application.api.AnnouncementSchedule;
 import com.jipbyul.api.source.SourceHealthController;
+import com.jipbyul.api.source.adapter.out.jdbc.JdbcSourceQueryStore;
+import com.jipbyul.api.source.application.service.SourceQueryService;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,10 +49,12 @@ class CollectionResultPostgresTest extends PostgresIntegrationTestSupport {
                            "error_code":"HTTP_TIMEOUT"}]'::jsonb)
                 """).update();
 
-        CollectionJobController jobs = new CollectionJobController(jdbcClient, objectMapper);
+        CollectionJobController jobs = new CollectionJobController(
+                new CollectionJobService(new JdbcCollectionJobStore(jdbcClient)), objectMapper);
         var job = jobs.jobs(10).stream().filter(item -> item.source().equals("v32-test")).findFirst().orElseThrow();
         var log = jobs.logs(10).stream().filter(item -> item.sourceCode().equals("ECOS")).findFirst().orElseThrow();
-        var health = new SourceHealthController(jdbcClient, objectMapper).list().stream()
+        var health = new SourceHealthController(
+                new SourceQueryService(new JdbcSourceQueryStore(jdbcClient)), objectMapper).list().stream()
                 .filter(item -> item.sourceCode().equals("ECOS"))
                 .findFirst()
                 .orElseThrow();

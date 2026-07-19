@@ -1,8 +1,8 @@
 package com.jipbyul.api.notification;
 
-import com.jipbyul.api.notification.push.PushOutcome;
-import com.jipbyul.api.notification.push.PushResult;
-import com.jipbyul.api.notification.push.PushTarget;
+import com.jipbyul.api.notification.domain.PushOutcome;
+import com.jipbyul.api.notification.domain.PushResult;
+import com.jipbyul.api.notification.domain.PushTarget;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,13 +30,13 @@ public class V2DeliveryClaimer {
     @Autowired
     public V2DeliveryClaimer(
             JdbcClient jdbcClient,
-            @Value("${notification.delivery-v2.batch-size:100}") int batchSize,
-            @Value("${notification.delivery-v2.max-attempts:5}") int maxAttempts,
-            @Value("${notification.delivery-v2.lease:2m}") Duration lease,
-            @Value("${notification.delivery-v2.backoff-initial:30s}") Duration backoffInitial,
-            @Value("${notification.delivery-v2.backoff-max:30m}") Duration backoffMax,
-            @Value("${notification.delivery-v2.rate-limit-max:3}") int rateLimitMax,
-            @Value("${notification.delivery-v2.rate-limit-window:10m}") Duration rateLimitWindow) {
+            @Value("${notification.delivery.batch-size:100}") int batchSize,
+            @Value("${notification.delivery.max-attempts:5}") int maxAttempts,
+            @Value("${notification.delivery.lease:2m}") Duration lease,
+            @Value("${notification.delivery.backoff-initial:30s}") Duration backoffInitial,
+            @Value("${notification.delivery.backoff-max:30m}") Duration backoffMax,
+            @Value("${notification.delivery.rate-limit-max:3}") int rateLimitMax,
+            @Value("${notification.delivery.rate-limit-window:10m}") Duration rateLimitWindow) {
         this.jdbcClient = jdbcClient;
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;

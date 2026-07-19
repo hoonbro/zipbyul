@@ -52,6 +52,11 @@ trade_type:       # 실거래
   - { code: MONTHLY, label: 월세 }
   - { code: PRESALE, label: 분양권·입주권 }
 
+property_type:    # 실거래 매물유형(source_code에서 결정)
+  - { code: APARTMENT,    label: 아파트 }
+  - { code: OFFICETEL,    label: 오피스텔 }
+  - { code: MULTI_FAMILY, label: 연립·다세대 }
+
 alert_level:      # 알림 강도 (목업 5종). 기본값 IMPORTANT_ONLY.
   - { code: ALL,                label: 모든 알림 }
   - { code: IMPORTANT_ONLY,     label: 중요 알림만, rule: "별 3개↑ = final_score >= 4" }

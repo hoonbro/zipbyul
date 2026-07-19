@@ -1,30 +1,29 @@
 package com.jipbyul.api.feed;
 
 import com.jipbyul.api.common.Times;
+import com.jipbyul.api.feed.application.api.FeedEventCandidate;
+import com.jipbyul.api.feed.application.api.FeedFreshness;
+import com.jipbyul.api.feed.application.port.out.FeedQueryStore;
 import com.jipbyul.api.feed.dto.FeedHomeResponse;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.DataFreshness;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.UrgentEvent;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.UserCard;
-import com.jipbyul.api.margin.SafetyMarginService;
-import com.jipbyul.api.margin.dto.AnnouncementMargin;
-import com.jipbyul.api.margin.dto.UnitMargin;
-import com.jipbyul.api.marketindex.MarketIndexService;
-import com.jipbyul.api.marketindex.dto.MarketOutlookCard;
-import com.jipbyul.api.transaction.TransactionService;
-import com.jipbyul.api.user.AnonymousUserService;
-import com.jipbyul.api.user.InterestMatching;
-import com.jipbyul.api.watch.WatchService;
-import java.sql.Array;
+import com.jipbyul.api.margin.application.api.AnnouncementMargin;
+import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
+import com.jipbyul.api.margin.application.api.UnitMargin;
+import com.jipbyul.api.marketindex.application.api.MarketOutlookCard;
+import com.jipbyul.api.marketindex.application.api.MarketOutlookQuery;
+import com.jipbyul.api.transaction.application.api.TransactionQuery;
+import com.jipbyul.api.user.application.api.ActiveUserGuard;
+import com.jipbyul.api.user.domain.InterestMatching;
+import com.jipbyul.api.watch.application.api.WatchQuery;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -34,17 +33,21 @@ public class FeedService {
     private static final int URGENT_LIMIT = 5;
     private static final int RECENT_TX_LIMIT = 5;
 
-    private final JdbcClient jdbcClient;
-    private final AnonymousUserService anonymousUserService;
-    private final WatchService watchService;
-    private final MarketIndexService marketIndexService;
-    private final TransactionService transactionService;
-    private final SafetyMarginService marginService;
+    private final FeedQueryStore queryStore;
+    private final ActiveUserGuard anonymousUserService;
+    private final WatchQuery watchService;
+    private final MarketOutlookQuery marketIndexService;
+    private final TransactionQuery transactionService;
+    private final SafetyMarginQuery marginService;
 
-    public FeedService(JdbcClient jdbcClient, AnonymousUserService anonymousUserService,
-                       WatchService watchService, MarketIndexService marketIndexService,
-                       TransactionService transactionService, SafetyMarginService marginService) {
-        this.jdbcClient = jdbcClient;
+    public FeedService(
+            FeedQueryStore queryStore,
+            ActiveUserGuard anonymousUserService,
+            WatchQuery watchService,
+            MarketOutlookQuery marketIndexService,
+            TransactionQuery transactionService,
+            SafetyMarginQuery marginService) {
+        this.queryStore = queryStore;
         this.anonymousUserService = anonymousUserService;
         this.watchService = watchService;
         this.marketIndexService = marketIndexService;
@@ -56,7 +59,7 @@ public class FeedService {
         anonymousUserService.requireActive(anonymousId);
 
         List<String> watchRegions = watchService.watchRegions(anonymousId);
-        List<String> interestTypes = interestTypes(anonymousId);
+        List<String> interestTypes = queryStore.interestTypes(anonymousId);
         LocalDate today = Times.today();
 
         return new FeedHomeResponse(
@@ -77,49 +80,15 @@ public class FeedService {
         }
     }
 
-    private List<String> interestTypes(UUID anonymousId) {
-        return jdbcClient.sql("SELECT interest_types FROM user_preferences WHERE anonymous_id = :id")
-                .param("id", anonymousId)
-                .query((rs, n) -> {
-                    Array arr = rs.getArray("interest_types");
-                    return arr == null ? List.<String>of() : Arrays.asList((String[]) arr.getArray());
-                })
-                .optional()
-                .orElse(List.of());
-    }
-
     private List<UrgentEvent> urgentEvents(LocalDate today, List<String> watchRegions, List<String> interestTypes) {
-        List<Candidate> candidates = jdbcClient.sql("""
-                SELECT ci.id, ci.ref_id, ci.event_type, ci.gu_name, ci.event_date,
-                       ha.title, ha.supply_type, ha.price_cap_yn, ha.winner_announce_date,
-                       sr.name AS source_name
-                FROM calendar_items ci
-                JOIN housing_announcements ha ON ci.ref_type = 'ANNOUNCEMENT' AND ha.id = ci.ref_id
-                JOIN source_registry sr ON sr.source_code = ha.source_code
-                WHERE ci.event_type IN ('APPLICATION_DEADLINE', 'APPLICATION_START')
-                  AND ha.is_displayable
-                  AND ci.event_date BETWEEN :today AND :until
-                """)
-                .param("today", today)
-                .param("until", today.plusDays(URGENT_WINDOW_DAYS))
-                .query((rs, n) -> new Candidate(
-                        rs.getLong("id"),
-                        rs.getLong("ref_id"),
-                        rs.getString("event_type"),
-                        rs.getString("gu_name"),
-                        rs.getObject("event_date", LocalDate.class),
-                        rs.getString("title"),
-                        rs.getString("supply_type"),
-                        (Boolean) rs.getObject("price_cap_yn"),
-                        rs.getObject("winner_announce_date", LocalDate.class),
-                        rs.getString("source_name")))
-                .list();
+        List<FeedEventCandidate> candidates =
+                queryStore.urgentCandidates(today, today.plusDays(URGENT_WINDOW_DAYS));
 
         boolean hasPrefs = !watchRegions.isEmpty() || !interestTypes.isEmpty();
-        List<Candidate> matched = new ArrayList<>();
+        List<FeedEventCandidate> matched = new ArrayList<>();
         List<Integer> starsList = new ArrayList<>();
         List<Integer> baseList = new ArrayList<>();
-        for (Candidate c : candidates) {
+        for (FeedEventCandidate c : candidates) {
             long dDay = ChronoUnit.DAYS.between(today, c.eventDate());
             boolean regionMatch = c.guName() != null && watchRegions.contains(c.guName());
             boolean typeMatch = InterestMatching.matches(interestTypes, c.supplyType());
@@ -133,10 +102,10 @@ public class FeedService {
             starsList.add(stars(clamp(base + delta, 0, 10)));
         }
 
-        record Scored(Candidate c, int base, int stars, long dDay) {}
+        record Scored(FeedEventCandidate c, int base, int stars, long dDay) {}
         List<Scored> scored = new ArrayList<>();
         for (int i = 0; i < matched.size(); i++) {
-            Candidate c = matched.get(i);
+            FeedEventCandidate c = matched.get(i);
             scored.add(new Scored(c, baseList.get(i), starsList.get(i),
                     ChronoUnit.DAYS.between(today, c.eventDate())));
         }
@@ -150,10 +119,10 @@ public class FeedService {
         // W1 히어로 칩 — 상위 카드에 한해 안전마진(매매형)·임대보증금(임대형) 일괄 조회
         List<Long> refIds = scored.stream().map(s -> s.c().refId()).distinct().toList();
         Map<Long, AnnouncementMargin> margins = marginService.compute(refIds);
-        Map<Long, Long> deposits = minDeposits(refIds);
+        Map<Long, Long> deposits = queryStore.minimumDeposits(refIds);
 
         return scored.stream().map(s -> {
-            Candidate c = s.c();
+            FeedEventCandidate c = s.c();
             AnnouncementMargin m = margins.get(c.refId());
             UnitMargin best = m == null ? null : m.units().stream()
                     .filter(u -> u.marginManwon() != null)
@@ -171,41 +140,16 @@ public class FeedService {
         }).toList();
     }
 
-    /** 임대형 히어로 칩용 — 공고별 최소 공급금액(보증금). */
-    private Map<Long, Long> minDeposits(List<Long> announcementIds) {
-        if (announcementIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, Long> out = new java.util.HashMap<>();
-        jdbcClient.sql("""
-                SELECT announcement_id, min(supply_amount_manwon) AS dep
-                FROM announcement_unit
-                WHERE announcement_id IN (:ids) AND supply_amount_manwon IS NOT NULL
-                GROUP BY announcement_id
-                """)
-                .param("ids", announcementIds)
-                .query((rs, n) -> out.put(rs.getLong("announcement_id"), rs.getLong("dep")))
-                .list();
-        return out;
-    }
-
     private DataFreshness dataFreshness() {
-        Freshness f = jdbcClient.sql("""
-                SELECT max(last_success_at) AS last_success,
-                       bool_or(NOT COALESCE(display_available, true)) AS any_unavailable
-                FROM source_health_status
-                """)
-                .query((rs, n) -> new Freshness(
-                        rs.getObject("last_success", OffsetDateTime.class),
-                        rs.getBoolean("any_unavailable")))
-                .single();
+        FeedFreshness freshness = queryStore.freshness();
 
         List<String> notices = new ArrayList<>();
         notices.add("실거래가는 신고 지연으로 최근 데이터가 일부 누락될 수 있습니다.");
-        if (f.anyUnavailable()) {
+        if (freshness.anyUnavailable()) {
             notices.add("일부 데이터는 마지막 갱신 기준입니다.");
         }
-        return new DataFreshness(f.lastSuccess(), f.anyUnavailable(), notices);
+        return new DataFreshness(
+                freshness.lastSuccess(), freshness.anyUnavailable(), notices);
     }
 
     private int deadlineBaseScore(long dDay) {
@@ -242,9 +186,4 @@ public class FeedService {
         return margin != null ? Boolean.valueOf(margin.priceCap()) : fallback;
     }
 
-    private record Candidate(long id, long refId, String eventType, String guName,
-                             LocalDate eventDate, String title, String supplyType,
-                             Boolean priceCap, LocalDate winnerAnnounceDate, String sourceName) {}
-
-    private record Freshness(OffsetDateTime lastSuccess, boolean anyUnavailable) {}
 }

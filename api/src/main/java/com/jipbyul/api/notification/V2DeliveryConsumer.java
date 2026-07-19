@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "notification.delivery-v2.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "notification.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class V2DeliveryConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(V2DeliveryConsumer.class);
@@ -17,7 +17,7 @@ public class V2DeliveryConsumer {
         this.deliveryService = deliveryService;
     }
 
-    @Scheduled(fixedDelayString = "${notification.delivery-v2.poll-interval-ms:5000}")
+    @Scheduled(fixedDelayString = "${notification.delivery.poll-interval-ms:5000}")
     public void poll() {
         int processed = deliveryService.runOnce();
         if (processed > 0) {

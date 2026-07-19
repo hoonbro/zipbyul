@@ -5,9 +5,9 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/** delivery-v2 선배포 시 기존 digest 사용자의 cutover 기준 cursor를 먼저 고정한다. */
+/** 기존 사용자에게 누락된 digest cursor를 애플리케이션 기동 시 초기화한다. */
 @Component
-@ConditionalOnProperty(name = "notification.delivery-v2.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "notification.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class V2DigestCursorInitializer {
 
     private final V2DigestService digestService;

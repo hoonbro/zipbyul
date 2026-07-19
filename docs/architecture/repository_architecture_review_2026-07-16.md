@@ -75,7 +75,7 @@ ZipByul/
 - Collector는 정규화 테이블의 정상 writer다.
 - API는 사용자·알림 테이블을 쓴다.
 - `api/.../admin/PolicyEventAdminController.create()`는 `policy_events`와 `calendar_items`를 직접 쓴다.
-- Collector와 API 모두 `domain_event`를 갱신한다. Collector의 `normalize/announcement.py:upsert_scheduled_event()`는 생성·일정 변경·취소를 담당하고, API의 `notification/OutboxClaimer`는 claim·retry·완료 상태를 담당한다.
+- Collector와 API 모두 `domain_event`를 갱신한다. Collector의 `normalize/announcement.py:upsert_scheduled_event()`는 생성·일정 변경·취소를 담당하고, API의 `notification/OutboxClaimer`는 claim·retry·완료 상태를 담당한다. Collector의 `retention.py`도 `domain_event`를 배치 DELETE하는 세 번째 writer이며, 동일 쿼리에서 API 소유 `notification_logs`를 읽는 경계 횡단 읽기도 있다. owner/writer matrix에는 reader 축도 함께 기록해야 한다.
 - `collection_job`과 `manual_announcement_queue`는 API가 생성하고 Collector가 처리 상태를 갱신하는 프로토콜 테이블이다.
 
 실제 경계는 다음처럼 표현해야 정확하다.
@@ -330,7 +330,7 @@ Controller는 비교적 얇다. 다만 Controller DTO인 `PreferencesRequest`가
 혼합 책임과 위험:
 
 - fan-out domain policy가 `NotificationDispatcher` 내부에서 JDBC enrichment·텍스트 생성·legacy delivery와 결합되어 있다.
-- V1/V2 알림 경로가 동시에 존재하고 feature flag 조합으로 선택된다.
+- `OutboxConsumer`/`V2OutboxConsumer`는 `notification.fanout-v2.enabled`에 대해 `@ConditionalOnExpression`으로 상호 배타적이라 동시 활성화는 불가능하다. 다만 `LegacyDeliveryDrainConsumer`까지 포함해 코드상 세 경로가 남아 있어 유지비와 회귀 범위는 여전히 크다.
 - 규칙 변경 시 두 경로의 의미 동등성을 함께 확인해야 한다.
 
 ## 6. 현실적인 목표 구조
@@ -464,8 +464,8 @@ com.jipbyul.api
 
 #### Legacy/V2 알림 동시 유지
 
-- 문제: `NotificationDispatcher` legacy 처리와 V2 fan-out/delivery가 설정으로 병존한다.
-- 영향: 설정 조합 오류, 수정 사항의 이중 반영, 운영 장애 분석 난이도 증가.
+- 문제: `NotificationDispatcher` legacy 처리와 V2 fan-out/delivery가 설정으로 병존한다. `OutboxConsumer`/`V2OutboxConsumer`는 `notification.fanout-v2.enabled` 기준 `@ConditionalOnExpression`으로 상호 배타적이라 동시 활성화 자체는 불가능하지만, `LegacyDeliveryDrainConsumer`까지 세 경로가 코드에 남아 있다.
+- 영향: 설정 조합 오류보다는 수정 사항의 이중 반영, 운영 장애 분석 난이도 증가, 세 경로 유지비가 핵심 위험이다.
 - 권장 방향: V2 완료 조건과 rollback window를 명시하고 legacy 제거 시점을 정한다.
 - 예상 범위: notification과 운영 문서, 필요 시 additive migration.
 - 선행 작업: backlog diagnostic과 운영 지표 확인.

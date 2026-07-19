@@ -3,15 +3,16 @@ package com.jipbyul.api.admin;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.jipbyul.api.admin.application.port.out.PolicyEventStore;
+import com.jipbyul.api.admin.application.service.PolicyEventService;
 import com.jipbyul.api.common.ApiException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 class PolicyEventAdminControllerSecurityTest {
 
     private final PolicyEventAdminController controller =
-            new PolicyEventAdminController(mock(JdbcClient.class));
+            new PolicyEventAdminController(new PolicyEventService(mock(PolicyEventStore.class)));
 
     @Test
     void rejectsExecutableOrCredentialBearingSourceUrlsBeforeDatabaseWrite() {

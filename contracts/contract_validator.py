@@ -11,6 +11,11 @@ from typing import Any
 import yaml
 from openapi_spec_validator import validate
 
+try:
+    from contracts.ownership_validator import validate_ownership
+except ModuleNotFoundError:  # 직접 실행: python contracts/contract_validator.py
+    from ownership_validator import validate_ownership
+
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 MAPPING_METHOD = {
     "Get": "get",
@@ -343,9 +348,9 @@ def compare_enum_bindings(root: Path, enums: dict[str, Any], openapi: dict[str, 
             )
 
     java_bindings = {
-        "java.interest_type": ("interest_type", "api/src/main/java/com/jipbyul/api/user/InterestType.java"),
-        "java.alert_level": ("alert_level", "api/src/main/java/com/jipbyul/api/user/AlertLevel.java"),
-        "java.push_outcome": ("push_outcome", "api/src/main/java/com/jipbyul/api/notification/push/PushOutcome.java"),
+        "java.interest_type": ("interest_type", "api/src/main/java/com/jipbyul/api/user/domain/InterestType.java"),
+        "java.alert_level": ("alert_level", "api/src/main/java/com/jipbyul/api/user/domain/AlertLevel.java"),
+        "java.push_outcome": ("push_outcome", "api/src/main/java/com/jipbyul/api/notification/domain/PushOutcome.java"),
     }
     for name, (key, relative) in java_bindings.items():
         compare(name, enum_codes(enums, key), _java_enum(root / relative))
@@ -457,6 +462,7 @@ def validate_repository(root: Path) -> list[str]:
     validate(openapi)
     errors = compare_routes(openapi, parse_controller_routes(root / "api/src/main/java"))
     errors.extend(compare_enum_bindings(root, enums, openapi))
+    errors.extend(validate_ownership(root))
     return errors
 
 

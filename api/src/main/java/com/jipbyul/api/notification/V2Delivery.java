@@ -1,6 +1,6 @@
 package com.jipbyul.api.notification;
 
-import com.jipbyul.api.notification.push.PushTarget;
+import com.jipbyul.api.notification.domain.PushTarget;
 import java.util.UUID;
 
 record V2Delivery(

@@ -1,7 +1,6 @@
 package com.jipbyul.api.notification;
 
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,25 +12,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/notifications")
 public class NotificationAdminController {
 
-    private final NotificationDispatcher dispatcher;
     private final V2FanoutService v2FanoutService;
-    private final boolean fanoutV2Enabled;
     private final NotificationReplayService replayService;
 
     public NotificationAdminController(
-            NotificationDispatcher dispatcher,
             V2FanoutService v2FanoutService,
-            NotificationReplayService replayService,
-            @Value("${notification.fanout-v2.enabled:false}") boolean fanoutV2Enabled) {
-        this.dispatcher = dispatcher;
+            NotificationReplayService replayService) {
         this.v2FanoutService = v2FanoutService;
         this.replayService = replayService;
-        this.fanoutV2Enabled = fanoutV2Enabled;
     }
 
     @PostMapping("/run-once")
     public Map<String, Integer> runOnce() {
-        return Map.of("processed", fanoutV2Enabled ? v2FanoutService.runOnce() : dispatcher.runOnce());
+        return Map.of("processed", v2FanoutService.runOnce());
     }
 
     @PostMapping("/events/{id}/replay")

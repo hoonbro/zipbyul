@@ -2,13 +2,13 @@ package com.jipbyul.api.notification;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** V2 fan-out consumer. 활성화되면 legacy OutboxConsumer는 생성되지 않는다. */
+/** domain event를 inbox와 기기별 delivery로 fan-out하는 단일 consumer. */
 @Component
-@ConditionalOnExpression("${notification.consumer.enabled:true} and ${notification.fanout-v2.enabled:false}")
+@ConditionalOnProperty(name = "notification.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class V2OutboxConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(V2OutboxConsumer.class);

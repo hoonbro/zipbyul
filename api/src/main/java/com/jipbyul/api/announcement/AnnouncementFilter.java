@@ -1,6 +1,7 @@
 package com.jipbyul.api.announcement;
 
-import com.jipbyul.api.region.RegionScope;
+import com.jipbyul.api.announcement.domain.AnnouncementStatus;
+import com.jipbyul.api.region.domain.RegionScope;
 import java.util.List;
 
 /**
@@ -18,6 +19,8 @@ public record AnnouncementFilter(
         String recruitmentType,
         List<String> targetGroups,
         List<String> marginGrades,
+        Long supplyCountMin,
+        Long supplyCountMax,
         AnnouncementStatus status,
         Integer deadlineWithin) {
 

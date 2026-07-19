@@ -2,6 +2,7 @@ package com.jipbyul.api.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jipbyul.api.notification.domain.NotificationSchedule;
 import com.jipbyul.api.common.Times;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -165,7 +166,7 @@ public class V2DigestService {
                         rs.getObject("dnd_end", LocalTime.class)))
                 .single();
         OffsetDateTime now = OffsetDateTime.now(Times.KST);
-        OffsetDateTime availableAt = NotificationDispatcher.nextAllowedAt(
+        OffsetDateTime availableAt = NotificationSchedule.nextAllowedAt(
                 now, schedule.dndStart(), schedule.dndEnd());
         for (NotificationDispatcher.Device device : dispatcher.devices(userId)) {
             jdbcClient.sql("""

@@ -1,0 +1,254 @@
+package com.jipbyul.api.complex.adapter.out.jdbc;
+
+import com.jipbyul.api.complex.application.api.ComplexAnnouncementMatch;
+import com.jipbyul.api.complex.application.api.ComplexDetail;
+import com.jipbyul.api.complex.application.api.ComplexDetail.BandSummary;
+import com.jipbyul.api.complex.application.api.ComplexDetail.TrendPoint;
+import com.jipbyul.api.complex.application.api.ComplexSearchItem;
+import com.jipbyul.api.complex.application.port.out.ComplexQueryStore;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JdbcComplexQueryStore implements ComplexQueryStore {
+
+    private static final String NORMALIZED_NAME =
+            "regexp_replace(complex_name, '[[:space:]()0-9차]', '', 'g')";
+    private static final String AREA_BAND = """
+            CASE WHEN area_m2 < 66 THEN '~20평'
+                 WHEN area_m2 < 99 THEN '20평대'
+                 WHEN area_m2 < 132 THEN '30평대'
+                 ELSE '40평대+' END""";
+
+    private final JdbcClient jdbcClient;
+
+    public JdbcComplexQueryStore(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    @Override
+    public List<ComplexSearchItem> search(
+            String guName, String term, String normalizedTerm, int limit) {
+        return jdbcClient.sql("""
+                SELECT complex_norm, display_name, gu_name, dong_name, build_year,
+                       transaction_count AS tx_count, last_contract_date,
+                       latest_sale_price_manwon AS latest_sale_price
+                FROM housing_complex
+                WHERE (:gu::varchar IS NULL OR gu_name=:gu::varchar)
+                  AND (display_name ILIKE :like
+                       OR (:hasNormalizedTerm AND complex_norm ILIKE :normalizedLike))
+                ORDER BY CASE WHEN display_name ILIKE :prefix THEN 0 ELSE 1 END,
+                         GREATEST(similarity(display_name, :term),
+                                  similarity(complex_norm, :normalized)) DESC,
+                         transaction_count DESC, last_contract_date DESC NULLS LAST
+                LIMIT :limit
+                """)
+                .param("gu", guName, Types.VARCHAR)
+                .param("like", "%" + term + "%")
+                .param("hasNormalizedTerm", !normalizedTerm.isEmpty())
+                .param("normalizedLike", "%" + normalizedTerm + "%")
+                .param("prefix", term + "%")
+                .param("term", term)
+                .param("normalized", normalizedTerm)
+                .param("limit", limit)
+                .query(JdbcComplexQueryStore::mapSearchItem)
+                .list();
+    }
+
+    @Override
+    public List<ComplexSearchItem> suggest(
+            String guName, String term, String normalizedTerm, int limit) {
+        return jdbcClient.sql("""
+                SELECT complex_norm, display_name, gu_name, dong_name, build_year,
+                       transaction_count AS tx_count, last_contract_date,
+                       latest_sale_price_manwon AS latest_sale_price
+                FROM housing_complex
+                WHERE (:gu::varchar IS NULL OR gu_name=:gu::varchar)
+                  AND GREATEST(similarity(display_name, :term),
+                               similarity(complex_norm, :normalized)) >= 0.2
+                ORDER BY GREATEST(similarity(display_name, :term),
+                                  similarity(complex_norm, :normalized)) DESC,
+                         transaction_count DESC
+                LIMIT :limit
+                """)
+                .param("gu", guName, Types.VARCHAR)
+                .param("term", term)
+                .param("normalized", normalizedTerm)
+                .param("limit", limit)
+                .query(JdbcComplexQueryStore::mapSearchItem)
+                .list();
+    }
+
+    @Override
+    public List<ComplexAnnouncementMatch> activeAnnouncements(
+            List<String> complexNorms, LocalDate today) {
+        if (complexNorms.isEmpty()) {
+            return List.of();
+        }
+        String norms = "{" + complexNorms.stream().collect(Collectors.joining(",")) + "}";
+        return jdbcClient.sql("""
+                SELECT DISTINCT ON (complex_norm, gu_name)
+                       complex_norm, gu_name, id, title, supply_type, apply_start, apply_end
+                FROM housing_announcements
+                WHERE is_displayable
+                  AND complex_norm = ANY(:norms::varchar[])
+                  AND apply_end >= :today
+                ORDER BY complex_norm, gu_name, apply_end
+                """)
+                .param("norms", norms)
+                .param("today", today)
+                .query((rs, rowNum) -> new ComplexAnnouncementMatch(
+                        rs.getString("complex_norm"),
+                        rs.getString("gu_name"),
+                        new ComplexSearchItem.ActiveAnnouncement(
+                                rs.getLong("id"),
+                                rs.getString("title"),
+                                rs.getString("supply_type"),
+                                rs.getObject("apply_start", LocalDate.class),
+                                rs.getObject("apply_end", LocalDate.class))))
+                .list();
+    }
+
+    @Override
+    public Optional<ComplexDetail> detail(
+            String guName,
+            String complexNorm,
+            LocalDate today,
+            int trendMonths,
+            int summaryMonths) {
+        Header header = loadHeader(guName, complexNorm, today.minusMonths(summaryMonths));
+        if (header.count() == 0 || header.displayName() == null) {
+            return Optional.empty();
+        }
+        List<TrendPoint> saleTrend =
+                loadSaleTrend(guName, complexNorm, today, trendMonths);
+        List<BandSummary> bandSummary =
+                loadBandSummary(guName, complexNorm, today, summaryMonths);
+        return Optional.of(new ComplexDetail(
+                complexNorm,
+                header.displayName(),
+                guName,
+                header.dongName(),
+                header.buildYear(),
+                header.recentCount(),
+                saleTrend,
+                bandSummary,
+                List.of()));
+    }
+
+    private Header loadHeader(String guName, String complexNorm, LocalDate recentSince) {
+        return jdbcClient.sql(("""
+                SELECT max(complex_name) AS display_name, max(dong_name) AS dong_name,
+                       max(build_year) AS build_year, count(*) AS total_count,
+                       count(*) FILTER (WHERE contract_date >= :recentSince) AS recent_count
+                FROM real_estate_transactions
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm
+                """).formatted(NORMALIZED_NAME))
+                .param("gu", guName)
+                .param("norm", complexNorm)
+                .param("recentSince", recentSince)
+                .query((rs, rowNum) -> new Header(
+                        rs.getString("display_name"),
+                        rs.getString("dong_name"),
+                        (Integer) rs.getObject("build_year"),
+                        rs.getLong("total_count"),
+                        rs.getLong("recent_count")))
+                .single();
+    }
+
+    private List<TrendPoint> loadSaleTrend(
+            String guName, String complexNorm, LocalDate today, int trendMonths) {
+        return jdbcClient.sql(("""
+                SELECT %s AS band, contract_month AS month,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY price_manwon)::bigint AS median,
+                       count(*) AS transaction_count
+                FROM real_estate_transactions
+                WHERE cancelled = false AND gu_name = :gu AND %s = :norm
+                  AND trade_type = 'SALE' AND price_manwon IS NOT NULL AND area_m2 IS NOT NULL
+                  AND contract_date >= :since
+                GROUP BY band, contract_month
+                ORDER BY contract_month, band
+                """).formatted(AREA_BAND, NORMALIZED_NAME))
+                .param("gu", guName)
+                .param("norm", complexNorm)
+                .param("since", today.minusMonths(trendMonths).withDayOfMonth(1))
+                .query((rs, rowNum) -> new TrendPoint(
+                        rs.getString("band"),
+                        rs.getString("month"),
+                        rs.getLong("median"),
+                        rs.getLong("transaction_count")))
+                .list();
+    }
+
+    private List<BandSummary> loadBandSummary(
+            String guName, String complexNorm, LocalDate today, int summaryMonths) {
+        return jdbcClient.sql(("""
+                SELECT band,
+                       max(CASE WHEN trade_type = 'SALE'   THEN median END) AS sale_median,
+                       max(CASE WHEN trade_type = 'JEONSE' THEN median END) AS jeonse_median,
+                       sum(CASE WHEN trade_type = 'SALE'   THEN item_count ELSE 0 END) AS sale_count,
+                       sum(CASE WHEN trade_type = 'JEONSE' THEN item_count ELSE 0 END) AS jeonse_count
+                FROM (
+                    SELECT %s AS band, trade_type,
+                           percentile_cont(0.5) WITHIN GROUP (ORDER BY price_manwon)::bigint AS median,
+                           count(*) AS item_count
+                    FROM real_estate_transactions
+                    WHERE cancelled = false AND gu_name = :gu AND %s = :norm
+                      AND trade_type IN ('SALE','JEONSE')
+                      AND price_manwon IS NOT NULL AND area_m2 IS NOT NULL
+                      AND contract_date >= :since
+                    GROUP BY band, trade_type
+                ) grouped
+                GROUP BY band
+                ORDER BY min(CASE band
+                    WHEN '~20평' THEN 1 WHEN '20평대' THEN 2
+                    WHEN '30평대' THEN 3 ELSE 4 END)
+                """).formatted(AREA_BAND, NORMALIZED_NAME))
+                .param("gu", guName)
+                .param("norm", complexNorm)
+                .param("since", today.minusMonths(summaryMonths).withDayOfMonth(1))
+                .query((rs, rowNum) -> {
+                    Long sale = (Long) rs.getObject("sale_median");
+                    Long jeonse = (Long) rs.getObject("jeonse_median");
+                    Double ratio = sale != null && jeonse != null && sale > 0
+                            ? Math.round((double) jeonse / sale * 1000) / 1000.0
+                            : null;
+                    Long gap = sale != null && jeonse != null ? sale - jeonse : null;
+                    return new BandSummary(
+                            rs.getString("band"),
+                            sale,
+                            jeonse,
+                            ratio,
+                            gap,
+                            rs.getLong("sale_count"),
+                            rs.getLong("jeonse_count"));
+                })
+                .list();
+    }
+
+    private static ComplexSearchItem mapSearchItem(
+            java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+        return new ComplexSearchItem(
+                rs.getString("complex_norm"),
+                rs.getString("display_name"),
+                rs.getString("gu_name"),
+                rs.getString("dong_name"),
+                rs.getObject("build_year", Integer.class),
+                rs.getLong("tx_count"),
+                rs.getObject("last_contract_date", LocalDate.class),
+                (Long) rs.getObject("latest_sale_price"),
+                null);
+    }
+
+    private record Header(
+            String displayName,
+            String dongName,
+            Integer buildYear,
+            long count,
+            long recentCount) {}
+}

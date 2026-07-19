@@ -2,8 +2,8 @@ package com.jipbyul.api.complex;
 
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
-import com.jipbyul.api.complex.dto.ComplexDetail;
-import com.jipbyul.api.complex.dto.ComplexSearchResponse;
+import com.jipbyul.api.complex.application.api.ComplexDetail;
+import com.jipbyul.api.complex.application.api.ComplexSearchResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,15 +21,12 @@ public class ComplexController {
 
     @GetMapping
     public ComplexSearchResponse search(
-            @RequestParam String gu,
+            @RequestParam(required = false) String gu,
             @RequestParam String q) {
-        if (gu == null || gu.isBlank()) {
-            throw new ApiException(ErrorCode.INVALID_REGION, "단지 검색에는 자치구(gu)가 필요합니다.");
-        }
         if (q == null || q.trim().length() < 2) {
             throw new ApiException(ErrorCode.INVALID_ENUM, "단지 검색어는 두 글자 이상 입력해 주세요.");
         }
-        return service.search(gu, q);
+        return service.search(gu == null || gu.isBlank() ? null : gu, q);
     }
 
     @GetMapping("/detail")

@@ -1,13 +1,10 @@
 import { getAnonymousId } from './anonymousUser'
+import type { components } from '../generated/api-schema'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
 
 /** 백엔드 공통 에러 envelope (contracts/openapi.yaml ErrorResponse). */
-export interface ApiErrorBody {
-  code: string
-  message: string
-  traceId: string
-}
+export type ApiErrorBody = NonNullable<components['schemas']['ErrorResponse']['error']>
 
 export class ApiError extends Error {
   readonly status: number

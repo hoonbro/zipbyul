@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "notification.fanout-v2.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "notification.consumer.enabled", havingValue = "true", matchIfMissing = true)
 public class V2DigestConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(V2DigestConsumer.class);
@@ -17,7 +17,7 @@ public class V2DigestConsumer {
         this.digestService = digestService;
     }
 
-    @Scheduled(fixedDelayString = "${notification.digest-v2.poll-interval-ms:60000}")
+    @Scheduled(fixedDelayString = "${notification.digest.poll-interval-ms:60000}")
     public void poll() {
         int generated = digestService.runOnce();
         if (generated > 0) {

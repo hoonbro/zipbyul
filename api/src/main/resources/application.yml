@@ -42,10 +42,7 @@ notification:
     backoff-initial: 30s
     backoff-max: 30m
     poll-interval-ms: 60000
-  fanout-v2:
-    enabled: ${NOTIFICATION_FANOUT_V2_ENABLED:false}
-  delivery-v2:
-    enabled: ${NOTIFICATION_DELIVERY_V2_ENABLED:false}
+  delivery:
     batch-size: 100
     max-attempts: 5
     lease: 2m
@@ -54,9 +51,7 @@ notification:
     poll-interval-ms: 5000
     rate-limit-max: 3
     rate-limit-window: 10m
-  inbox-read-v2:
-    enabled: ${NOTIFICATION_INBOX_READ_V2_ENABLED:false}
-  digest-v2:
+  digest:
     poll-interval-ms: 60000
 
 retention:

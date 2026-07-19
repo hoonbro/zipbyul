@@ -1,8 +1,9 @@
 package com.jipbyul.api.watch;
 
 import com.jipbyul.api.common.Times;
+import com.jipbyul.api.watch.application.api.RegionSummaryItem;
+import com.jipbyul.api.watch.application.api.WatchQuery;
 import com.jipbyul.api.watch.dto.ComplexSummaryItem;
-import com.jipbyul.api.watch.dto.RegionSummaryItem;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -10,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
-public class WatchService {
+public class WatchService implements WatchQuery {
 
     private static final int DEADLINE_WINDOW_DAYS = 7;
     private static final int RECENT_TX_DAYS = 7;
@@ -24,6 +25,7 @@ public class WatchService {
         this.jdbcClient = jdbcClient;
     }
 
+    @Override
     public List<String> watchRegions(UUID anonymousId) {
         return jdbcClient.sql(
                 "SELECT gu_name FROM user_watch_regions WHERE anonymous_id = :id"
@@ -33,6 +35,7 @@ public class WatchService {
                 .list();
     }
 
+    @Override
     public List<RegionSummaryItem> summary(List<String> guNames) {
         LocalDate today = Times.today();
         return guNames.stream().map(gu -> regionSummary(gu, today)).toList();

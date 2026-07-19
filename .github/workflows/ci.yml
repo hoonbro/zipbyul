@@ -30,6 +30,7 @@ jobs:
               - 'contracts/**'
               - 'api/src/main/java/**'
               - 'collector/src/**'
+              - 'collector/collect.py'
               - 'web/src/**'
               - '.github/workflows/ci.yml'
             integration:
@@ -146,6 +147,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: verify generated API types
+        run: |
+          pnpm generate:api-types
+          git diff --exit-code -- src/generated/api-schema.d.ts
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build

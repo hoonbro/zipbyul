@@ -1,7 +1,7 @@
 package com.jipbyul.api.user.dto;
 
-import com.jipbyul.api.user.AlertLevel;
-import com.jipbyul.api.user.InterestType;
+import com.jipbyul.api.user.domain.AlertLevel;
+import com.jipbyul.api.user.domain.InterestType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalTime;

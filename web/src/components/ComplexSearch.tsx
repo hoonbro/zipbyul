@@ -128,7 +128,7 @@ function ResultRow({
   )
 }
 
-/** C1/C2 단지 검색 오버레이 — 앱 풀시트/웹 중앙 모달. 검색·구 필터·최근검색·유사단지 제안·관심 토글. */
+/** C1/C2 단지 검색 오버레이 — 앱 풀시트/웹 중앙 모달. 전체 검색·관심 구 필터·최근검색·관심 토글. */
 export function ComplexSearch({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const prefs = usePreferences()
@@ -155,13 +155,13 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
     return () => window.clearTimeout(timer)
   }, [query])
 
-  const selectedGu = gu !== null && gus.includes(gu) ? gu : (gus[0] ?? null)
+  const selectedGu = gu
   const search = useComplexSearch(selectedGu, debouncedQuery)
 
   const term = query.trim()
   const items = search.data?.items ?? []
   const suggestions = search.data?.suggestions ?? []
-  const active = !!selectedGu && term.length >= 2
+  const active = term.length >= 2
 
   const toggle = (item: ComplexSearchItem) => {
     const key = `${item.guName}|${item.complexNorm}`
@@ -207,6 +207,9 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        <FilterChip selected={selectedGu === null} onClick={() => setGu(null)}>
+          전체 지역
+        </FilterChip>
         {gus.map((g) => (
           <FilterChip key={g} selected={selectedGu === g} onClick={() => setGu(g)}>
             {g}
@@ -237,7 +240,7 @@ export function ComplexSearch({ onClose }: { onClose: () => void }) {
         )}
         {!active && recent.length === 0 && (
           <p className="pt-6 text-center text-xs text-faint">
-            자치구를 선택하고 단지명 두 글자 이상을 입력해 주세요
+            지역과 관계없이 단지명 두 글자 이상을 입력해 주세요
           </p>
         )}
 

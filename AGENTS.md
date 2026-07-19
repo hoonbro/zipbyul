@@ -27,7 +27,7 @@
 공공 API -> collector(Python) -> PostgreSQL -> api(Spring) -> web(PWA)
 ```
 
-- `collector/`: 공공 API 수집, 정규화, 멱등 적재, `base_score` 계산, `domain_event` 발행을 담당한다. 정규화 테이블의 유일한 writer다.
+- `collector/`: 공공 API 수집, 정규화, 멱등 적재, `base_score` 계산, `domain_event` 발행을 담당한다. `ADMIN_MANUAL/POLICY_ANNOUNCEMENT` 정책 행과 해당 `POLICY` 캘린더 예외를 제외한 정규화 테이블의 유일한 writer다.
 - `api/`: 정규화 데이터를 읽어 API와 알림을 제공한다. `user_*`, `notification_*` 등 API 소유 테이블만 읽고 쓴다.
 - `db/`: PostgreSQL 스키마의 유일한 관리 지점이다.
 - `contracts/`: enum 문자열과 HTTP API 계약의 SSOT다.

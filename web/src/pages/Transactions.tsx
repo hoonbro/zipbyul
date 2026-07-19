@@ -71,6 +71,15 @@ const QUICK_TYPES = [
 
 const FILTER_TYPES = QUICK_TYPES
 
+const PROPERTY_TYPES = [
+  { label: '아파트', value: 'APARTMENT' },
+  { label: '오피스텔', value: 'OFFICETEL' },
+  { label: '연립·다세대', value: 'MULTI_FAMILY' },
+] as const
+
+const HOUSEHOLD_COUNT_SLIDER_MAX = 5_000
+const HOUSEHOLD_COUNT_SLIDER_STEP = 50
+
 /** F2/F5 계약 시점 프리셋 */
 const CONTRACT_PRESETS = [
   { label: '1개월', v: 1 },
@@ -93,6 +102,9 @@ interface TxFilters {
   gu: string
   dong: string
   tradeType: string
+  propertyTypes: ('APARTMENT' | 'OFFICETEL' | 'MULTI_FAMILY')[]
+  householdCountMin: number | null
+  householdCountMax: number | null
   eokMin: number
   eokMax: number
   pyeongMin: number
@@ -114,6 +126,7 @@ interface TxFilters {
 const EMPTY: TxFilters = {
   scope: 'WATCH', bjdCodes: [],
   gu: '', dong: '', tradeType: '',
+  propertyTypes: [], householdCountMin: null, householdCountMax: null,
   eokMin: 0, eokMax: 50,
   pyeongMin: 0, pyeongMax: 60,
   areaUnit: 'pyeong',
@@ -162,6 +175,9 @@ function toParams(f: TxFilters): RecentTransactionParams {
     scope: f.bjdCodes.length > 0 || f.gu ? undefined : f.scope,
     dong: f.bjdCodes.length > 0 ? undefined : f.gu ? f.dong || undefined : undefined,
     tradeType: f.tradeType || undefined,
+    propertyTypes: f.propertyTypes.length > 0 ? f.propertyTypes : undefined,
+    householdCountMin: f.householdCountMin ?? undefined,
+    householdCountMax: f.householdCountMax ?? undefined,
     areaMin, areaMax, priceMin, priceMax,
     floorMin, floorMax, buildYearMin, buildYearMax,
     contractFrom,
@@ -178,6 +194,29 @@ interface ActiveChip { label: string; clear: () => void }
 function computeActiveChips(f: TxFilters, set: (p: Partial<TxFilters>) => void): ActiveChip[] {
   const out: ActiveChip[] = []
   // gu·dong 은 상단 지역범위(scope) 행의 ✕ 칩으로 표시하므로 여기서는 제외
+  for (const propertyType of f.propertyTypes) {
+    out.push({
+      label: PROPERTY_TYPES.find((type) => type.value === propertyType)?.label ?? propertyType,
+      clear: () => set({
+        propertyTypes: f.propertyTypes.filter((type) => type !== propertyType),
+        ...(propertyType === 'APARTMENT'
+          ? { householdCountMin: null, householdCountMax: null }
+          : {}),
+      }),
+    })
+  }
+  if (f.householdCountMin != null || f.householdCountMax != null) {
+    const min = f.householdCountMin
+    const max = f.householdCountMax
+    out.push({
+      label: min != null && max != null
+        ? `${min.toLocaleString()}~${max.toLocaleString()}세대`
+        : min != null
+          ? `${min.toLocaleString()}세대 이상`
+          : `${max!.toLocaleString()}세대 이하`,
+      clear: () => set({ householdCountMin: null, householdCountMax: null }),
+    })
+  }
   if (f.eokMin > 0 || f.eokMax < 50) out.push({
     label: `${f.eokMin > 0 ? fmtEok(f.eokMin) : ''}~${f.eokMax < 50 ? fmtEok(f.eokMax) : ''}억`,
     clear: () => set({ eokMin: 0, eokMax: 50 }),
@@ -214,6 +253,16 @@ function initialFilters(searchParams: URLSearchParams): TxFilters {
     gu: searchParams.get('region') || '',
     dong: searchParams.get('dong') || '',
     tradeType: searchParams.get('tradeType') || '',
+    propertyTypes: searchParams.getAll('propertyTypes')
+      .filter((type): type is TxFilters['propertyTypes'][number] =>
+        PROPERTY_TYPES.some((item) => item.value === type),
+      ),
+    householdCountMin: searchParams.get('householdCountMin')
+      ? Number(searchParams.get('householdCountMin'))
+      : null,
+    householdCountMax: searchParams.get('householdCountMax')
+      ? Number(searchParams.get('householdCountMax'))
+      : null,
     recentDays: Number.isFinite(recentDays) && recentDays > 0 ? recentDays : null,
   }
 }
@@ -1005,6 +1054,17 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
   const priceFull = d.eokMin <= 0 && d.eokMax >= 50
   const priceReadout = priceFull ? '전체 금액' : `${d.eokMin > 0 ? fmtEok(d.eokMin) : ''}~${d.eokMax < 50 ? fmtEok(d.eokMax) : ''}억`
 
+  const householdMin = d.householdCountMin ?? 0
+  const householdMax = d.householdCountMax ?? HOUSEHOLD_COUNT_SLIDER_MAX
+  const householdFull = d.householdCountMin == null && d.householdCountMax == null
+  const householdReadout = householdFull
+    ? '전체 세대수'
+    : d.householdCountMin != null && d.householdCountMax != null
+      ? `${d.householdCountMin.toLocaleString()}~${d.householdCountMax.toLocaleString()}세대`
+      : d.householdCountMin != null
+        ? `${d.householdCountMin.toLocaleString()}세대 이상`
+        : `${d.householdCountMax!.toLocaleString()}세대 이하`
+
   const conv = (v: number) => (d.areaUnit === 'sqm' ? `${Math.round(v * PYEONG_TO_M2)}㎡` : `${v}평`)
   const areaFull = d.pyeongMin <= 0 && d.pyeongMax >= 60
   const areaReadout = areaFull ? '전체 면적' : `${d.pyeongMin > 0 ? conv(d.pyeongMin) : ''}~${d.pyeongMax < 60 ? conv(d.pyeongMax) : ''}`
@@ -1034,6 +1094,106 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
               </FilterChip>
             ))}
           </div>
+        </FilterSection>
+
+        <FilterSection label="매물유형">
+          <div className="flex flex-wrap gap-2">
+            {PROPERTY_TYPES.map(({ label, value }) => (
+              <FilterChip
+                key={value}
+                selected={d.propertyTypes.includes(value)}
+                onClick={() => {
+                  const selected = d.propertyTypes.includes(value)
+                  const propertyTypes = selected
+                    ? d.propertyTypes.filter((type) => type !== value)
+                    : [...d.propertyTypes, value]
+                  set({
+                    propertyTypes,
+                    ...(!propertyTypes.includes('APARTMENT')
+                      ? { householdCountMin: null, householdCountMax: null }
+                      : {}),
+                  })
+                }}
+              >
+                {label}
+              </FilterChip>
+            ))}
+          </div>
+        </FilterSection>
+
+        <FilterSection label="세대수" readout={householdReadout}>
+          <RangeSlider
+            min={0}
+            max={HOUSEHOLD_COUNT_SLIDER_MAX}
+            step={HOUSEHOLD_COUNT_SLIDER_STEP}
+            value={[
+              Math.min(householdMin, HOUSEHOLD_COUNT_SLIDER_MAX),
+              Math.min(householdMax, HOUSEHOLD_COUNT_SLIDER_MAX),
+            ]}
+            onChange={([lo, hi]: [number, number]) => {
+              const householdCountMin = lo <= 0 ? null : lo
+              const householdCountMax = hi >= HOUSEHOLD_COUNT_SLIDER_MAX ? null : hi
+              set({
+                householdCountMin,
+                householdCountMax,
+                propertyTypes:
+                  householdCountMin != null || householdCountMax != null
+                    ? ['APARTMENT']
+                    : d.propertyTypes,
+              })
+            }}
+            aria-label="세대수"
+          />
+          <div className="mt-2 flex items-center gap-2">
+            <PriceInput
+              label="최소"
+              ariaLabel="최소 세대수"
+              value={d.householdCountMin?.toString() ?? ''}
+              placeholder="0"
+              onChange={(raw) => {
+                const value = Number(raw)
+                if (!raw || value <= 0) {
+                  set({ householdCountMin: null })
+                } else if (Number.isFinite(value)) {
+                  set({
+                    householdCountMin: d.householdCountMax != null
+                      ? Math.min(Math.trunc(value), d.householdCountMax - 1)
+                      : Math.trunc(value),
+                    propertyTypes: ['APARTMENT'],
+                  })
+                }
+              }}
+              suffix="세대"
+              step={1}
+            />
+            <span className="text-faint">~</span>
+            <PriceInput
+              label="최대"
+              ariaLabel="최대 세대수"
+              value={d.householdCountMax?.toString() ?? ''}
+              placeholder="제한 없음"
+              onChange={(raw) => {
+                const value = Number(raw)
+                if (!raw || value <= 0) {
+                  set({ householdCountMax: null })
+                } else if (Number.isFinite(value)) {
+                  set({
+                    householdCountMax: Math.max(
+                      Math.trunc(value),
+                      (d.householdCountMin ?? 0) + 1,
+                    ),
+                    propertyTypes: ['APARTMENT'],
+                  })
+                }
+              }}
+              suffix="세대"
+              step={1}
+            />
+          </div>
+          <p className="mt-2 text-[11px] text-faint">
+            드래그는 5,000세대까지 50세대 단위이며, 오른쪽 끝은 상한 없음입니다. 직접 입력은 1세대 단위입니다.
+            K-apt에서 총세대수가 확인된 아파트만 조회합니다.
+          </p>
         </FilterSection>
 
         {/* 거래금액 (월세 선택 시 보증금) */}
@@ -1248,16 +1408,23 @@ function FilterSheet({ initial, guOptions, onApply, onClose }: {
   )
 }
 
-function PriceInput({ label, value, placeholder, onChange, suffix }: {
-  label: string; value: string; placeholder: string; onChange: (v: string) => void; suffix: string
+function PriceInput({ label, ariaLabel, value, placeholder, onChange, suffix, step = 0.5 }: {
+  label: string
+  ariaLabel?: string
+  value: string
+  placeholder: string
+  onChange: (v: string) => void
+  suffix: string
+  step?: number
 }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-inner border border-line-input bg-bg px-3 py-2.5">
       <span className="shrink-0 text-xs text-faint">{label}</span>
       <input
         type="number"
-        inputMode="decimal"
-        step="0.5"
+        inputMode={step === 1 ? 'numeric' : 'decimal'}
+        step={step}
+        aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

@@ -1,7 +1,7 @@
 package com.jipbyul.api.notification;
 
-import com.jipbyul.api.notification.push.PushResult;
-import com.jipbyul.api.notification.push.PushSender;
+import com.jipbyul.api.notification.application.port.out.PushSender;
+import com.jipbyul.api.notification.domain.PushResult;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +38,7 @@ public class V2DeliveryService {
                 log.error("V2 provider 호출 예외 delivery={} provider={}",
                         delivery.id(), delivery.provider(), e);
             }
-            if (result.outcome() == com.jipbyul.api.notification.push.PushOutcome.CONFIGURATION) {
+            if (result.outcome() == com.jipbyul.api.notification.domain.PushOutcome.CONFIGURATION) {
                 log.error("V2 push 설정 오류 delivery={} provider={} code={}",
                         delivery.id(), delivery.provider(), result.failureCode());
             }

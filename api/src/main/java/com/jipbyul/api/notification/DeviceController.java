@@ -2,6 +2,7 @@ package com.jipbyul.api.notification;
 
 import com.jipbyul.api.notification.dto.DeviceRequest;
 import com.jipbyul.api.notification.dto.DeviceResponse;
+import com.jipbyul.api.notification.application.api.DeviceCommand;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,7 +30,9 @@ public class DeviceController {
             @RequestHeader("X-Anonymous-Id") UUID anonymousId,
             @RequestBody DeviceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(service.register(anonymousId, request));
+                .body(response(service.register(anonymousId, new DeviceCommand(
+                        request.kind(), request.deviceToken(), request.endpoint(),
+                        request.p256dh(), request.auth()))));
     }
 
     @DeleteMapping("/{id}")
@@ -38,5 +41,9 @@ public class DeviceController {
             @RequestHeader("X-Anonymous-Id") UUID anonymousId,
             @PathVariable long id) {
         service.unregister(anonymousId, id);
+    }
+
+    private DeviceResponse response(com.jipbyul.api.notification.application.api.DeviceView view) {
+        return new DeviceResponse(view.id(), view.deviceToken(), view.pushEnabled());
     }
 }

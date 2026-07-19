@@ -1,8 +1,9 @@
 package com.jipbyul.api.announcement;
 
-import com.jipbyul.api.announcement.dto.AnnouncementDetail;
-import com.jipbyul.api.announcement.dto.AnnouncementListResponse;
-import com.jipbyul.api.region.RegionScope;
+import com.jipbyul.api.announcement.adapter.in.web.AnnouncementStatusParser;
+import com.jipbyul.api.announcement.application.api.AnnouncementDetail;
+import com.jipbyul.api.announcement.application.api.AnnouncementListResponse;
+import com.jipbyul.api.region.adapter.in.web.RegionScopeParser;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +36,8 @@ public class AnnouncementController {
             @RequestParam(required = false) String recruitmentType,
             @RequestParam(required = false) List<String> targetGroups,
             @RequestParam(required = false) List<String> marginGrades,
+            @RequestParam(required = false) Long supplyCountMin,
+            @RequestParam(required = false) Long supplyCountMax,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Integer deadlineWithin,
             @RequestParam(defaultValue = "0") int page,
@@ -42,9 +45,10 @@ public class AnnouncementController {
         int boundedPage = Math.max(page, 0);
         int boundedSize = Math.min(Math.max(size, 1), 100);
         return service.list(new AnnouncementFilter(
-                region, regions, RegionScope.parse(scope), supplyType, supplyTypes,
+                region, regions, RegionScopeParser.parse(scope), supplyType, supplyTypes,
                 providerCode, presentationType, recruitmentType, targetGroups,
-                marginGrades, AnnouncementStatus.parse(status), deadlineWithin),
+                marginGrades, supplyCountMin, supplyCountMax,
+                AnnouncementStatusParser.parse(status), deadlineWithin),
                 anonymousId, boundedPage, boundedSize);
     }
 

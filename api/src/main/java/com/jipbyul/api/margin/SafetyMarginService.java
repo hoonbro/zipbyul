@@ -1,7 +1,8 @@
 package com.jipbyul.api.margin;
 
-import com.jipbyul.api.margin.dto.AnnouncementMargin;
-import com.jipbyul.api.margin.dto.UnitMargin;
+import com.jipbyul.api.margin.application.api.AnnouncementMargin;
+import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
+import com.jipbyul.api.margin.application.api.UnitMargin;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ import org.springframework.stereotype.Service;
  * 상세(주택형 표)와 캘린더 카드(대표 등급)가 한 번의 LATERAL 쿼리를 공유한다.
  */
 @Service
-public class SafetyMarginService {
+public class SafetyMarginService implements SafetyMarginQuery {
 
     static final int SAMPLE_MIN = 5; // 표본 부족 임계(§4)
     static final int PRESALE_SAMPLE_MIN = 3; // 분양권은 시장이 얇아 임계를 낮춤(신축 동급 비교 우선)
@@ -39,6 +40,7 @@ public class SafetyMarginService {
         this.jdbcClient = jdbcClient;
     }
 
+    @Override
     public Map<Long, AnnouncementMargin> compute(List<Long> announcementIds) {
         if (announcementIds == null || announcementIds.isEmpty()) {
             return Map.of();

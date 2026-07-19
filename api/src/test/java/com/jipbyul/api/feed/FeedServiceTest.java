@@ -2,7 +2,7 @@ package com.jipbyul.api.feed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jipbyul.api.margin.dto.AnnouncementMargin;
+import com.jipbyul.api.margin.application.api.AnnouncementMargin;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

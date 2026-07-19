@@ -22,6 +22,7 @@ from jipbyul_collector.adapters.applyhome import (
 )
 from jipbyul_collector.adapters.base import BaseAdapter, CollectResult, FailureReason, psycopg_json
 from jipbyul_collector.adapters.ecos import EcosAdapter
+from jipbyul_collector.adapters.kapt import KaptBasicAdapter
 from jipbyul_collector.adapters.lh import LhNoticeAdapter
 from jipbyul_collector.adapters.molit import MolitAdapter
 from jipbyul_collector.common.db import close_pool
@@ -41,6 +42,7 @@ _ADAPTERS = {
     "applyhome_pblpvtrent":  ApplyhomePblPvtRentAdapter,
     "lh":                 LhNoticeAdapter,
     "molit":              MolitAdapter,
+    "kapt":               KaptBasicAdapter,
     "ecos":               EcosAdapter,
 }
 
@@ -84,6 +86,8 @@ def run_scheduled() -> None:
     sched.add_job(lambda: run_all("lh"),        CronTrigger(hour="8,20", minute=5))
     # 실거래 — 1일 2회 (06:00, 18:00, 데이터량 많아 별도)
     sched.add_job(lambda: run_all("molit"),     CronTrigger(hour="6,18", minute=0))
+    # K-apt 총세대수 — 매주 일요일 04:30 (단지 기본정보는 변동이 적음)
+    sched.add_job(lambda: run_all("kapt"), CronTrigger(day_of_week="sun", hour=4, minute=30))
     # ECOS — 1일 1회 (09:00)
     sched.add_job(lambda: run_all("ecos"),      CronTrigger(hour=9, minute=0))
     # 자체 지수(시장온도·전세온도) — 매주 월요일 10:00 (주간 실거래 반영)
@@ -394,7 +398,10 @@ def backfill_tx(months: int, sido: str | None) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--source", help="특정 소스만 실행 (applyhome/lh/molit/ecos)")
+    p.add_argument(
+        "--source",
+        help="특정 소스만 실행 (applyhome/lh/molit/ecos/kapt)",
+    )
     p.add_argument("--schedule", action="store_true", help="스케줄러 데몬 모드")
     p.add_argument("--backfill-calendar", action="store_true",
                    help="기존 공고에서 calendar_items 재생성 (외부 호출 없음)")

@@ -1,26 +1,27 @@
 package com.jipbyul.api.notification;
 
-import static com.jipbyul.api.notification.NotificationDispatcher.Outcome.DIGEST;
-import static com.jipbyul.api.notification.NotificationDispatcher.Outcome.IGNORE;
-import static com.jipbyul.api.notification.NotificationDispatcher.Outcome.IMMEDIATE;
+import static com.jipbyul.api.notification.domain.DeliveryDecision.DIGEST;
+import static com.jipbyul.api.notification.domain.DeliveryDecision.IGNORE;
+import static com.jipbyul.api.notification.domain.DeliveryDecision.IMMEDIATE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jipbyul.api.notification.NotificationDispatcher.Outcome;
+import com.jipbyul.api.notification.domain.DeliveryDecision;
+import com.jipbyul.api.notification.domain.NotificationPolicy;
 import org.junit.jupiter.api.Test;
 
 /** 알림 강도 × 점수 × 이벤트유형별 즉시/요약/무시 판정 (기획안 6장·7장). */
 class NotificationDispatcherDecideTest {
 
-    private static Outcome decide(String eventType, String alertLevel, boolean txOptin,
+    private static DeliveryDecision decide(String eventType, String alertLevel, boolean txOptin,
                                   boolean regionMatch, int finalScore) {
-        return NotificationDispatcher.decide(
+        return NotificationPolicy.decide(
                 eventType, alertLevel, txOptin, regionMatch, false,
                 eventType.startsWith("APPLICATION") || eventType.startsWith("ANNOUNCEMENT"),
                 finalScore);
     }
 
-    private static Outcome decideTransaction(boolean txOptin, boolean narrowMatch, int finalScore) {
-        return NotificationDispatcher.decide(
+    private static DeliveryDecision decideTransaction(boolean txOptin, boolean narrowMatch, int finalScore) {
+        return NotificationPolicy.decide(
                 "TRANSACTION_NEW", "ALL", txOptin, true, narrowMatch, true, finalScore);
     }
 

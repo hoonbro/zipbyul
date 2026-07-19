@@ -2,6 +2,7 @@ package com.jipbyul.api.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jipbyul.api.common.web.InternalAuthFilter;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;

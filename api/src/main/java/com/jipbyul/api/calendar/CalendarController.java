@@ -2,7 +2,7 @@ package com.jipbyul.api.calendar;
 
 import com.jipbyul.api.calendar.dto.CalendarItemDto;
 import com.jipbyul.api.common.Times;
-import com.jipbyul.api.region.RegionScope;
+import com.jipbyul.api.region.adapter.in.web.RegionScopeParser;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +36,12 @@ public class CalendarController {
         LocalDate effectiveTo = to != null ? to : effectiveFrom.plusDays(30);
         List<String> effectiveTypes = types != null && !types.isEmpty() ? types
                 : type != null && !type.isBlank() ? List.of(type) : List.of();
-        return service.find(effectiveFrom, effectiveTo, effectiveTypes, region, RegionScope.parse(scope), anonymousId);
+        return service.find(
+                effectiveFrom,
+                effectiveTo,
+                effectiveTypes,
+                region,
+                RegionScopeParser.parse(scope),
+                anonymousId);
     }
 }

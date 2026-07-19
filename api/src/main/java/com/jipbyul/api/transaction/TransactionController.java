@@ -1,7 +1,7 @@
 package com.jipbyul.api.transaction;
 
-import com.jipbyul.api.region.RegionScope;
-import com.jipbyul.api.transaction.dto.RecentTransactionsResponse;
+import com.jipbyul.api.region.adapter.in.web.RegionScopeParser;
+import com.jipbyul.api.transaction.application.api.RecentTransactionsResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +31,9 @@ public class TransactionController {
             @RequestParam(required = false) String scope,
             @RequestHeader(name = "X-Anonymous-Id", required = false) UUID anonymousId,
             @RequestParam(required = false) String tradeType,
+            @RequestParam(required = false) List<String> propertyTypes,
+            @RequestParam(required = false) Long householdCountMin,
+            @RequestParam(required = false) Long householdCountMax,
             @RequestParam(required = false) Double areaMin,
             @RequestParam(required = false) Double areaMax,
             @RequestParam(required = false) Long priceMin,
@@ -48,8 +51,10 @@ public class TransactionController {
             @RequestParam(defaultValue = "20") int limit) {
         int bounded = Math.min(Math.max(limit, 1), 100);
         Integer boundedRecentDays = recentDays == null ? null : Math.min(Math.max(recentDays, 1), 30);
-        var filter = new TransactionFilter(region, dong, bjdCode, bjdCodes, RegionScope.parse(scope),
-                tradeType, areaMin, areaMax,
+        var filter = new TransactionFilter(
+                region, dong, bjdCode, bjdCodes, RegionScopeParser.parse(scope),
+                tradeType, propertyTypes, householdCountMin, householdCountMax,
+                areaMin, areaMax,
                 priceMin, priceMax, floorMin, floorMax, buildYearMin, buildYearMax,
                 contractFrom, contractTo, boundedRecentDays, rentMin, rentMax, sortConverted);
         return service.recent(filter, anonymousId, bounded);

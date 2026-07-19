@@ -1,5 +1,6 @@
 package com.jipbyul.api.retention;
 
+import com.jipbyul.api.retention.application.service.ApiRetentionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

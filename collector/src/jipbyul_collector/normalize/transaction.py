@@ -9,6 +9,95 @@ from .complex_registry import refresh_housing_complex
 logger = logging.getLogger(__name__)
 
 
+def _property_type(source_code: str) -> str:
+    if source_code.startswith("MOLIT_APT_"):
+        return "APARTMENT"
+    if source_code.startswith("MOLIT_OFFI_"):
+        return "OFFICETEL"
+    if source_code.startswith("MOLIT_VILLA_"):
+        return "MULTI_FAMILY"
+    return "UNKNOWN"
+
+
+def _property_interest(source_code: str, trade_type: str) -> str:
+    # DATA-01 의미 검증 전에는 기존에 확정한 완공 아파트 매매만 분류한다.
+    if source_code == "MOLIT_APT_TRADE" and trade_type == "SALE":
+        return "COMPLETED_OWNERSHIP"
+    return "UNKNOWN"
+
+
+def _append_revision_if_changed(conn, transaction_id: int) -> int | None:
+    """현재 read model이 직전 revision과 다를 때만 known-at 이력을 추가한다."""
+    row = conn.execute(
+        """
+        WITH latest AS (
+            SELECT *
+            FROM transaction_revision
+            WHERE transaction_id = %s
+            ORDER BY revision_no DESC
+            LIMIT 1
+        )
+        INSERT INTO transaction_revision
+            (transaction_id, revision_no, source_code, source_item_key,
+             source_occurrence, property_type, property_interest, trade_type,
+             bjd_code, complex_id, project_id, identity_status, complex_name,
+             area_m2, floor, build_year, price_manwon, contract_date,
+             dealing_type, source_status, cancelled_at, known_at,
+             supersedes_revision_id, source_snapshot_id)
+        SELECT
+            tx.id, COALESCE(latest.revision_no, 0) + 1,
+            tx.source_code, tx.source_item_key, tx.source_occurrence,
+            tx.property_type, tx.property_interest, tx.trade_type, tx.bjd_code,
+            tx.complex_id, tx.project_id, tx.identity_status, tx.complex_name,
+            tx.area_m2, tx.floor, tx.build_year, tx.price_manwon,
+            tx.contract_date, tx.dealing_type, tx.source_status,
+            tx.cancelled_at, now(), latest.id, tx.reconciliation_batch_id
+        FROM real_estate_transactions tx
+        LEFT JOIN latest ON true
+        WHERE tx.id = %s
+          AND (
+            latest.id IS NULL
+            OR ROW(
+                latest.source_code, latest.source_item_key,
+                latest.source_occurrence, latest.property_type,
+                latest.property_interest, latest.trade_type, latest.bjd_code,
+                latest.complex_id, latest.project_id, latest.identity_status,
+                latest.complex_name, latest.area_m2, latest.floor,
+                latest.build_year, latest.price_manwon, latest.contract_date,
+                latest.dealing_type, latest.source_status, latest.cancelled_at
+            ) IS DISTINCT FROM ROW(
+                tx.source_code, tx.source_item_key, tx.source_occurrence,
+                tx.property_type, tx.property_interest, tx.trade_type,
+                tx.bjd_code, tx.complex_id, tx.project_id, tx.identity_status,
+                tx.complex_name, tx.area_m2, tx.floor, tx.build_year,
+                tx.price_manwon, tx.contract_date, tx.dealing_type,
+                tx.source_status, tx.cancelled_at
+            )
+          )
+        RETURNING id
+        """,
+        (transaction_id, transaction_id),
+    ).fetchone()
+    if row is None:
+        return None
+
+    revision_id = row["id"]
+    conn.execute(
+        """
+        INSERT INTO transaction_price_component
+            (transaction_revision_id, total_reported_price_manwon,
+             market_price_coverage, component_reconciliation_status)
+        SELECT id, price_manwon, 'TOTAL_REPORTED_RIGHT_PRICE', 'NOT_CHECKED'
+        FROM transaction_revision
+        WHERE id = %s
+          AND trade_type = 'PRESALE'
+          AND price_manwon > 0
+        """,
+        (revision_id,),
+    )
+    return revision_id
+
+
 def _make_hash(*parts) -> str:
     raw = "|".join(str(p) for p in parts)
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -104,6 +193,8 @@ def upsert_transaction(
 
     registered_at = _parse_rgst_date(rgst_date_str)
     cancelled_at = _parse_rgst_date(cancelled_at_str)
+    property_type = _property_type(source_code)
+    property_interest = _property_interest(source_code, trade_type)
 
     if cancelled:
         # 동일 snapshot의 정상 행 또는 기존 적재 행 중 가장 낮은 미취소 occurrence를 갱신한다.
@@ -146,6 +237,8 @@ def upsert_transaction(
                 """
                 UPDATE real_estate_transactions
                 SET source_item_key = COALESCE(source_item_key, %s),
+                    property_type = %s,
+                    property_interest = %s,
                     source_status = 'CANCELLED',
                     cancelled = true,
                     cancelled_at = COALESCE(%s, cancelled_at),
@@ -153,8 +246,16 @@ def upsert_transaction(
                     collected_at = now()
                 WHERE id = %s
                 """,
-                (source_item_key, cancelled_at, reconciliation_batch_id, existing["id"]),
+                (
+                    source_item_key,
+                    property_type,
+                    property_interest,
+                    cancelled_at,
+                    reconciliation_batch_id,
+                    existing["id"],
+                ),
             )
+            _append_revision_if_changed(conn, existing["id"])
             refresh_housing_complex(conn, existing["gu_name"], existing["complex_name"])
             return False
 
@@ -166,14 +267,14 @@ def upsert_transaction(
              contract_date, contract_month, registered_at, build_year, dedup_hash,
              building_dong, dealing_type, jibun, land_area_m2, monthly_rent_manwon,
              source_item_key, source_occurrence, source_status, cancelled, cancelled_at,
-             reconciliation_batch_id)
+             reconciliation_batch_id, property_type, property_interest)
         VALUES
             (%s, %s, %s, %s, %s,
              %s, %s, %s, %s,
              %s, %s, %s, %s, %s,
              %s, %s, %s, %s, %s,
              %s, %s, %s, %s, %s,
-             %s)
+             %s, %s, %s)
         ON CONFLICT (dedup_hash) DO UPDATE
             SET build_year = EXCLUDED.build_year,
                 building_dong = EXCLUDED.building_dong,
@@ -184,6 +285,8 @@ def upsert_transaction(
                 source_item_key = COALESCE(real_estate_transactions.source_item_key,
                                            EXCLUDED.source_item_key),
                 reconciliation_batch_id = EXCLUDED.reconciliation_batch_id,
+                property_type = EXCLUDED.property_type,
+                property_interest = EXCLUDED.property_interest,
                 collected_at = now()
         RETURNING id, (xmax = 0) AS is_insert
         """,
@@ -194,7 +297,7 @@ def upsert_transaction(
             building_dong, dealing_type, jibun, land_area_m2, monthly_rent_manwon,
             source_item_key, source_occurrence,
             "CANCELLED" if cancelled else "ACTIVE", cancelled, cancelled_at,
-            reconciliation_batch_id,
+            reconciliation_batch_id, property_type, property_interest,
         ),
     ).fetchone()
 
@@ -203,6 +306,8 @@ def upsert_transaction(
 
     tx_id     = row["id"]
     is_insert = row["is_insert"]
+
+    _append_revision_if_changed(conn, tx_id)
 
     if is_insert and not cancelled:
         emitter(conn, "TRANSACTION_NEW", "TRANSACTION", tx_id,

@@ -1,7 +1,9 @@
 import { getAnonymousId } from './anonymousUser'
 import type { components } from '../generated/api-schema'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
+// 기본은 same-origin이다. 개발·미리보기 서버와 운영 nginx가 /v1을 API로 프록시하므로
+// 휴대폰에서 접속해도 기기 자신의 localhost를 잘못 호출하지 않는다.
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
 /** 백엔드 공통 에러 envelope (contracts/openapi.yaml ErrorResponse). */
 export type ApiErrorBody = NonNullable<components['schemas']['ErrorResponse']['error']>
@@ -27,7 +29,17 @@ interface RequestOptions {
   withAnonymousId?: boolean
 }
 
+function mustBypassLegacyMarginCache(path: string, method: string): boolean {
+  if (method !== 'GET') return false
+  const pathname = path.split('?', 1)[0]
+  return pathname === '/v1/announcements'
+    || pathname.startsWith('/v1/announcements/')
+    || pathname === '/v1/feed/home'
+    || pathname === '/v1/calendar'
+}
+
 export async function apiFetch<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const method = (opts.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -40,10 +52,11 @@ export async function apiFetch<T>(path: string, opts: RequestOptions = {}): Prom
   }
 
   const res = await fetch(`${BASE_URL}${path}`, {
-    method: opts.method ?? 'GET',
+    method,
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     signal: opts.signal,
+    cache: mustBypassLegacyMarginCache(path, method) ? 'no-store' : undefined,
   })
 
   if (res.status === 204) {

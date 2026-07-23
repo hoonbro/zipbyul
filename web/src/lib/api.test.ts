@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { server } from '../test/server'
 import { apiFetch } from './api'
 
-const BASE = 'http://localhost:8080'
+const BASE = 'http://localhost:3000'
 
 describe('apiFetch', () => {
   it('parses success json', async () => {
@@ -28,5 +28,24 @@ describe('apiFetch', () => {
     server.use(http.delete(`${BASE}/v1/x`, () => new HttpResponse(null, { status: 204 })))
     const res = await apiFetch('/v1/x', { method: 'DELETE' })
     expect(res).toBeUndefined()
+  })
+
+  it.each([
+    '/v1/announcements',
+    '/v1/announcements/1',
+    '/v1/feed/home',
+    '/v1/calendar?from=2026-07-19',
+  ])('bypasses browser cache for legacy margin surface %s', async (path) => {
+    let requestCache: RequestCache | undefined
+    server.use(
+      http.get(`${BASE}${path.split('?')[0]}`, ({ request }) => {
+        requestCache = request.cache
+        return HttpResponse.json({})
+      }),
+    )
+
+    await apiFetch(path)
+
+    expect(requestCache).toBe('no-store')
   })
 })

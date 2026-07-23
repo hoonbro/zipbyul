@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-/** 앱 내 알림함 — notification_logs 조회. */
+/** 앱 내 알림함 — notification_inbox 공개 projection 조회. */
 @RestController
 @RequestMapping("/v1/notifications")
 public class NotificationController {

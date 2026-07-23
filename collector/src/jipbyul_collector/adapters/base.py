@@ -32,6 +32,7 @@ class CollectResult:
     duplicate_count: int
     excluded_count: int = 0
     failure_reasons: list[FailureReason] = field(default_factory=list)
+    details: dict = field(default_factory=dict)
     status: str = "FAILED"
 
     def __post_init__(self) -> None:
@@ -49,8 +50,10 @@ class CollectResult:
         duplicate_count: int | None = None,
         excluded_count: int = 0,
         failure_reasons: list[FailureReason] | None = None,
+        details: dict | None = None,
     ) -> "CollectResult":
-        if attempted_count > 0 and failed_count == 0 and succeeded_count == attempted_count:
+        reasons = failure_reasons or []
+        if failed_count == 0 and succeeded_count == attempted_count and not reasons:
             status = "SUCCESS"
         elif succeeded_count > 0 and failed_count > 0:
             status = "PARTIAL"
@@ -67,7 +70,8 @@ class CollectResult:
                 if duplicate_count is None else duplicate_count
             ),
             excluded_count=excluded_count,
-            failure_reasons=failure_reasons or [],
+            failure_reasons=reasons,
+            details=details or {},
             status=status,
         )
 
@@ -82,6 +86,13 @@ class CollectResult:
             duplicate_count=sum(result.duplicate_count for result in results),
             excluded_count=sum(result.excluded_count for result in results),
             failure_reasons=[reason for result in results for reason in result.failure_reasons],
+            details={
+                "sources": [
+                    result.details
+                    for result in results
+                    if result.details
+                ]
+            },
         )
 
     def as_json(self) -> dict:
@@ -175,9 +186,9 @@ class BaseAdapter(ABC):
                     (source_code, status, fetched_count, new_count, duplicate_count,
                      failure_reason, started_at, finished_at, trigger,
                      attempted_count, succeeded_count, failed_count, excluded_count,
-                     failure_reasons)
+                     failure_reasons, details_json)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s,
-                        %s, %s, %s, %s, %s)
+                        %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     self.source_code, result.status, result.fetched_count, result.new_count,
@@ -185,6 +196,7 @@ class BaseAdapter(ABC):
                     result.attempted_count, result.succeeded_count, result.failed_count,
                     result.excluded_count,
                     psycopg_json([asdict(item) for item in result.failure_reasons]),
+                    psycopg_json(result.details),
                 ),
             )
 

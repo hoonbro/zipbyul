@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { CalendarX2, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MarginBadge } from '../components/MarginBadge'
 import {
   Button,
   cx,
@@ -164,8 +163,6 @@ function EventCard({ c }: { c: DisplayEvent }) {
         <TagBadge color={color}>{eventLabel(c)}</TagBadge>
         {c.apply?.ongoing ? (
           <TagBadge color="var(--color-live)">접수중</TagBadge>
-        ) : c.marginGrade ? (
-          <MarginBadge grade={c.marginGrade} className="px-1.5 py-0.5 text-[10px]" />
         ) : null}
       </div>
       <div className="min-w-0 flex-1">

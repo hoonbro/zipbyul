@@ -21,13 +21,44 @@ COLLECTOR_OWNED = {
     "collect_job_log",
     "housing_announcements",
     "housing_complex",
+    "housing_complex_canonical",
+    "housing_complex_revision",
+    "housing_complex_source_alias_revision",
+    "housing_project",
+    "housing_project_complex_crosswalk_revision",
+    "housing_project_revision",
+    "housing_project_source_alias_revision",
+    "housing_announcement_classification_revision",
+    "announcement_unit_revision",
+    "announcement_unit_price_tier_revision",
+    "announcement_unit_cost_coverage_revision",
+    "market_area",
+    "market_area_membership_revision",
     "market_index_snapshots",
+    "market_index_revision",
     "market_index_values",
+    "margin_source_artifact",
+    "margin_source_artifact_retention_current",
+    "margin_source_artifact_retention_event",
+    "margin_source_artifact_terms_current",
+    "margin_source_artifact_terms_event",
+    "margin_source_artifact_verification_current",
+    "margin_source_artifact_verification_event",
+    "margin_review_command_result",
+    "margin_evaluation_announcement",
+    "margin_evaluation_batch",
+    "margin_evaluation_comparable",
+    "margin_evaluation_publication",
+    "margin_evaluation_publication_current",
+    "margin_evaluation_snapshot",
+    "margin_evaluation_subject",
     "raw_payload",
     "real_estate_transactions",
     "source_health_status",
     "source_registry",
     "transaction_source_snapshot",
+    "transaction_price_component",
+    "transaction_revision",
 }
 
 API_OWNED = {
@@ -43,6 +74,13 @@ API_OWNED = {
     "user_preferences",
     "user_watch_complexes",
     "user_watch_regions",
+}
+
+SHARED_PROTOCOL = {
+    # API: PENDING command/독립 approval INSERT.
+    # Collector: claim, terminal 상태와 typed result INSERT.
+    "margin_review_command",
+    "margin_review_command_approval",
 }
 
 

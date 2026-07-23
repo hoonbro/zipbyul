@@ -13,6 +13,30 @@
 - 수동 수집은 실행 주체가 Collector이므로 `collection_job` command queue를 유지한다.
 - API와 Collector 사이에 직접 HTTP 호출을 추가하지 않는다.
 
+## `margin_review_command`
+
+### 컬럼 writer
+
+| 컬럼/행 | Writer | 규칙 |
+|---|---|---|
+| target, payload, idempotency key, requested principal, `status=PENDING` | API | 검증된 JWT `sub`와 issuer를 기록하며 요청 body의 actor를 신뢰하지 않는다. |
+| `margin_review_command_approval` | API | 고위험 command는 요청자와 다른 principal만 승인할 수 있다. 기존 approval은 수정·삭제하지 않는다. |
+| `status=RUNNING`, claim token, worker, lease, attempt | Collector | `PENDING` 또는 lease가 만료된 `RUNNING`을 claim한다. 고위험 command는 독립 APPROVED 1건과 REJECTED 0건이 필요하다. |
+| `margin_review_command_result`, `DONE/FAILED`, 결과·실패 컬럼 | Collector | revision/event와 typed result를 같은 트랜잭션에서 기록한다. |
+
+```text
+API:       [new] ──> PENDING ──> approval
+Collector:             PENDING ──> RUNNING ──> DONE | FAILED
+```
+
+- `ARTIFACT_RETENTION_REVIEW`, `MODEL_APPROVE`, `GLOBAL_PUBLICATION_ENABLE`은 2인 통제다.
+- 요청자는 자기 command를 승인할 수 없고 REJECTED가 하나라도 있으면 claim하지 않는다.
+- `expected_revision_id`가 현재 revision과 다르면 기존 값을 덮어쓰지 않고 FAILED로 종료한다.
+- `PROJECT_COMPLEX_CROSSWALK_REVIEW`는 현재 `UNVERIFIED` leaf revision과 expected revision이 같을 때만 `VERIFIED/REJECTED` 후속 revision을 만들며 기존 revision을 수정하지 않는다.
+- identity·가격·artifact 결과는 `margin_review_command_result`의 typed FK가 SSOT다. `result_json`은 설명용이다.
+- Phase 1에서는 identity/classification/price/artifact command만 DONE이 가능하다. model/global 결과는 Phase 2의 status/publication event schema가 추가되기 전까지 생성하지 않는다.
+- API는 Collector-owned revision, artifact event/current, typed result를 직접 쓰지 않는다.
+
 ## `collection_job`
 
 ### 컬럼 writer

@@ -65,6 +65,6 @@ class InternalAuthFilterTest {
     }
 
     private MockHttpServletRequest internalRequest() {
-        return new MockHttpServletRequest("GET", "/internal/admin/policy");
+        return new MockHttpServletRequest("GET", "/internal/margin/shadow");
     }
 }

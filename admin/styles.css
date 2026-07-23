@@ -33,6 +33,7 @@ h1 { font-size: 20px; margin: 0; }
 section { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
 section.primary { border-color: var(--line-strong); }
 h2 { font-size: 14px; margin: 0 0 12px; color: var(--ink); }
+h3 { font-size: 12px; margin: 16px 0 8px; color: var(--muted); font-weight: 600; }
 h2 .badge { color: var(--amber); font:700 12px ui-monospace, SFMono-Regular, Menlo, monospace; margin-right:6px; }
 .hint { font-size: 11px; }
 label { font-size: 12px; color: var(--muted); }
@@ -62,6 +63,9 @@ th { color: var(--faint); font-weight: 600; }
 .PENDING { background: rgba(251,191,36,.15); color: var(--amber); }
 .RUNNING { background: rgba(125,169,255,.15); color: var(--blue); }
 .SUCCESS, .DONE { background: rgba(74,222,128,.15); color: var(--up); }
+.COMPLETED { background: rgba(74,222,128,.15); color: var(--up); }
+.SHADOW { background: rgba(125,169,255,.15); color: var(--blue); }
+.UNAVAILABLE { background: rgba(152,162,174,.16); color: var(--muted); }
 .PARTIAL { background: rgba(251,191,36,.15); color: var(--amber); }
 .FAILED { background: rgba(248,113,113,.15); color: var(--down); }
 .muted { color: var(--faint); }
@@ -69,3 +73,6 @@ th { color: var(--faint); font-weight: 600; }
 a { color: var(--blue); }
 #msg { font-size: 12px; min-height: 16px; color: var(--down); }
 .ok { color: var(--up) !important; }
+.table-scroll { overflow-x: auto; }
+.included { color: var(--up); }
+.excluded { color: var(--down); }

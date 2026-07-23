@@ -1,0 +1,71 @@
+version: margin-validation-v1
+status: SHADOW_ONLY
+timezone: Asia/Seoul
+
+scope:
+  valuationBasis: CURRENT_COMPLETED_OWNERSHIP
+  propertyType: APARTMENT
+  geography: SEOUL_GU
+  rightsEnabled: false
+
+history:
+  minimumContiguousKnownAtMonths: 36
+  anchor: FIRST_COMPLETE_KNOWN_AT_MONTH
+  split:
+    designMonths: 18
+    intervalCalibrationMonths: 6
+    lockedOutOfTimeTestMonths: 12
+  rollingOrigin: true
+  currentResponseMayBackfillPastVintage: false
+
+actualPrice:
+  basis: SAME_COMPLEX_AREA_BUCKET_MEDIAN
+  windowDaysBefore: 30
+  windowDaysAfter: 30
+  cancellationMaturityDays: 90
+  excludeAnswerTransactionsFromCandidates: true
+  unavailableWhenNoAnswer: true
+
+sampling:
+  clusterUnit: TARGET_COMPLEX
+  bootstrapReplicates: 2000
+  randomSeed: 20260720
+  minimumEvaluations: 100
+  minimumUniqueTargetComplexes: 30
+
+segments:
+  keys:
+    - valuationBasis
+    - candidatePolicyId
+    - marketAreaPolicyVersion
+    - guCode
+    - areaBucket
+  areaBuckets:
+    - LE_40
+    - GT_40_LE_60
+    - GT_60_LE_85
+    - GT_85
+  allowAutomaticSeoulWideMerge: false
+
+approvalGates:
+  pp10Wilson95LowerBoundMinimum: 0.60
+  pp10Wilson95HalfWidthMaximum: 0.10
+  medianValuationRatioMinimum: 0.97
+  medianValuationRatioMaximum: 1.03
+  mdapeMaximum: 0.10
+  p90ApeMaximum: 0.15
+  predictionInterval90CoverageMinimum: 0.85
+  medianPredictionIntervalWidthRatioMaximum: 0.30
+  criticalDataErrorsMaximum: 0
+
+goldenCase:
+  id: completed-apartment-known-at-v1
+  calculationDate: 2025-12-31
+  designPeriod: [2023-01, 2024-06]
+  intervalCalibrationPeriod: [2024-07, 2024-12]
+  lockedOutOfTimeTestPeriod: [2025-01, 2025-12]
+  expected:
+    rightsEligible: false
+    requireVerifiedProjectComplexCrosswalk: true
+    requireIndexKnownAtOnOrBeforeCalculationDate: true
+    rejectCurrentResponseAsHistoricalVintage: true

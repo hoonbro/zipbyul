@@ -3,8 +3,8 @@ package com.jipbyul.api.announcement.application.api;
 import com.jipbyul.api.margin.application.api.AnnouncementMargin;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 
 public record AnnouncementDetail(
         long id,
@@ -19,6 +19,10 @@ public record AnnouncementDetail(
         LocalDate contractDate,
         String sourceName,
         String sourceUrl,
+        String marginGrade,
+        String marginHouseType,
+        Long marginManwon,
+        Boolean priceCap,
         Map<String, Object> summary,
         OffsetDateTime collectedAt,
         OffsetDateTime updatedAt,
@@ -37,40 +41,4 @@ public record AnnouncementDetail(
         List<AnnouncementSchedule> schedules,
         List<AnnouncementSite> sites,
         List<AnnouncementAttachment> attachments,
-        List<AnnouncementEligibility> eligibilities) {
-
-    public AnnouncementDetail withMargin(AnnouncementMargin value) {
-        return new AnnouncementDetail(
-                id,
-                pblancNo,
-                title,
-                supplyType,
-                regionName,
-                bjdCode,
-                applyStart,
-                applyEnd,
-                winnerAnnounceDate,
-                contractDate,
-                sourceName,
-                sourceUrl,
-                summary,
-                collectedAt,
-                updatedAt,
-                value,
-                providerCode,
-                presentationType,
-                recruitmentType,
-                targetGroups,
-                regions,
-                publishedDate,
-                noticeStatus,
-                siteCount,
-                totalSupplyCount,
-                minDepositWon,
-                minMonthlyRentWon,
-                schedules,
-                sites,
-                attachments,
-                eligibilities);
-    }
-}
+        List<AnnouncementEligibility> eligibilities) {}

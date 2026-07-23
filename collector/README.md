@@ -30,4 +30,26 @@ source .venv/bin/activate
 python collect.py                     # 전체 소스 1회 수집
 python collect.py --source applyhome  # 특정 소스만 수집 (applyhome, lh, molit, ecos)
 python collect.py --schedule          # 데몬 스케줄러 모드로 실행
+python collect.py --margin-shadow     # 완료주택 안전마진 SHADOW batch 1회 실행
+```
+
+SHADOW 정기 계산은 `SAFETY_MARGIN_SHADOW_ENABLED=true`일 때만 매일 02:30에
+등록된다. 기본값은 비활성이며 결과는 내부 evaluation 테이블에만 기록되고 공개 API와
+알림에는 사용되지 않는다. 공고별 트랜잭션을 분리해 한 공고 실패가 다른 publication을
+막지 않는다.
+
+## 모집공고 PDF (DATA-02)
+
+청약홈 상세 페이지에서 공식 `static.applyhome.co.kr` 모집공고문 링크를 발견해
+`announcement_attachment`에 등록한다. 등록된 HTTPS 첨부는 별도 파이프라인이 제한된
+메모리에서만 읽는다. 가격 tier, 잔여 세대수, 필수 유상옵션, 입주예정월을 추출한 뒤
+PDF bytes는 즉시 폐기하고 SHA-256·크기·원본 URL·근거 행만 저장한다.
+원문이 없으므로 결과는 항상 `UNVERIFIED` 후보이며 비용 상한도 검증 완료로 승격하지
+않는다. 첨부 이용조건 승인 전에는 `ANNOUNCEMENT_PDF_ENABLED=false`를 유지한다.
+
+활성화 전 환경변수는 `.env.example`의 `ANNOUNCEMENT_PDF_*`를 참고한다. 수동 실행은
+다음과 같다.
+
+```bash
+python collect.py --source announcement_pdf
 ```

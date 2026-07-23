@@ -1,5 +1,8 @@
 const TOKEN_KEY = 'jb_internal_token';
-const STATUS_CLASSES = new Set(['DRAFT', 'PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL', 'DONE', 'FAILED']);
+const STATUS_CLASSES = new Set([
+  'DRAFT', 'PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL', 'DONE', 'FAILED',
+  'COMPLETED', 'SHADOW', 'UNAVAILABLE',
+]);
 
 export function safeHttpsUrl(value) {
   if (!value) return null;
@@ -58,6 +61,7 @@ function row(...cells) {
 }
 
 const fmt = (value) => value ? String(value).replace('T', ' ').slice(5, 19) : '—';
+const fmtNumber = (value) => value == null ? '—' : Number(value).toLocaleString('ko-KR');
 const typeLabel = (value) => ({
   YOUTH_SAFE_HOUSE: '청년안심주택',
   LONG_TERM_JEONSE: '장기전세',
@@ -163,6 +167,69 @@ export function renderAnnouncementRows(tbody, rows, onPublish) {
   }));
 }
 
+export function renderShadowPublicationRows(tbody, rows, onSelect) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const action = textCell('—');
+    const button = document.createElement('button');
+    button.className = 'tiny secondary';
+    button.type = 'button';
+    button.textContent = '근거 보기';
+    button.addEventListener('click', () => onSelect(item.publicationId));
+    action.replaceChildren(button);
+    return row(
+      textCell(item.publicationId),
+      textCell(item.announcementId),
+      textCell(item.announcementTitle || '(제목 없음)'),
+      textCell(item.calculationDate, 'muted'),
+      statusCell(item.status),
+      textCell(`${item.completedPrimaryUnitCount}/${item.expectedPrimaryUnitCount}`),
+      textCell(item.unavailableCount),
+      textCell(fmt(item.publishedAt), 'muted'),
+      action,
+    );
+  }));
+}
+
+export function renderShadowSnapshotRows(tbody, rows, onEvidence) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const action = textCell('—');
+    const button = document.createElement('button');
+    button.className = 'tiny ghost';
+    button.type = 'button';
+    button.textContent = '거래 근거';
+    button.addEventListener('click', () => onEvidence(item.snapshotId));
+    action.replaceChildren(button);
+    return row(
+      textCell(item.snapshotId),
+      textCell(item.houseType || item.announcementUnitId),
+      textCell(item.areaM2 == null ? '—' : `${fmtNumber(item.areaM2)}㎡`),
+      textCell(item.candidatePolicyId || '—', 'muted'),
+      statusCell(item.capturedModelStatus || '—'),
+      statusCell(item.priceVerdict || '—'),
+      textCell(item.unavailableReason || '—', 'muted'),
+      textCell(fmtNumber(item.pointEstimateManwon)),
+      textCell(`${item.transactionCount}/${item.distinctComplexCount}`),
+      textCell(item.indexReferenceMonth || '—', 'muted'),
+      action,
+    );
+  }));
+}
+
+export function renderShadowComparableRows(tbody, rows) {
+  tbody.replaceChildren(...rows.map((item) => row(
+    textCell(item.transactionRevisionId),
+    textCell(item.included ? '사용' : '제외', item.included ? 'included' : 'excluded'),
+    textCell(item.reason, 'muted'),
+    textCell(item.contractDate),
+    textCell(item.areaM2 == null ? '—' : `${fmtNumber(item.areaM2)}㎡`),
+    textCell(fmtNumber(item.rawPriceManwon)),
+    textCell(fmtNumber(item.timeAdjustedPrice)),
+    textCell(fmtNumber(item.candidateValue)),
+    textCell(item.distanceM == null ? '—' : `${fmtNumber(Math.round(Number(item.distanceM)))}m`),
+    textCell(item.dealingType || '—', 'muted'),
+  )));
+}
+
 function initialize() {
   const $ = (selector) => document.querySelector(selector);
   const message = $('#msg');
@@ -227,6 +294,46 @@ function initialize() {
       renderPolicyRows($('#policy tbody'), await api('/internal/admin/policy?limit=20'));
     } catch {
       // 토큰 없거나 일시 오류는 health 메시지로 표시한다.
+    }
+  }
+
+  async function loadShadowPublications() {
+    try {
+      const rows = await api('/internal/margin/shadow?limit=50');
+      renderShadowPublicationRows($('#marginPublications tbody'), rows, loadShadowDetail);
+      $('#marginMeta').textContent = rows.length
+        ? `현재 publication ${rows.length}건 · 모두 내부 SHADOW`
+        : '현재 계산 대상 없음';
+    } catch (error) {
+      note('SHADOW 결과 로드 실패: ' + error.message);
+    }
+  }
+
+  async function loadShadowDetail(publicationId) {
+    try {
+      const detail = await api(`/internal/margin/shadow/${encodeURIComponent(publicationId)}`);
+      const publication = detail.publication;
+      $('#marginDetailMeta').textContent =
+        `publication #${publication.publicationId} · 공고 #${publication.announcementId} · ` +
+        `${publication.formulaVersion} / ${publication.configVersion}`;
+      renderShadowSnapshotRows($('#marginSnapshots tbody'), detail.snapshots, loadShadowComparables);
+      $('#marginComparables tbody').replaceChildren();
+    } catch (error) {
+      note('SHADOW 상세 로드 실패: ' + error.message);
+    }
+  }
+
+  async function loadShadowComparables(snapshotId) {
+    try {
+      const rows = await api(
+        `/internal/margin/shadow/snapshots/${encodeURIComponent(snapshotId)}/comparables?limit=200`,
+      );
+      $('#marginEvidenceMeta').textContent =
+        `snapshot #${snapshotId} · 사용 ${rows.filter((item) => item.included).length}건 · ` +
+        `제외 ${rows.filter((item) => !item.included).length}건`;
+      renderShadowComparableRows($('#marginComparables tbody'), rows);
+    } catch (error) {
+      note('비교거래 근거 로드 실패: ' + error.message);
     }
   }
 
@@ -317,8 +424,10 @@ function initialize() {
     sessionStorage.setItem(TOKEN_KEY, $('#token').value.trim());
     note('토큰 저장됨', true);
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
+    loadShadowPublications();
   });
   $('#refreshHealth').addEventListener('click', () => { loadHealth(); loadLogs(); });
+  $('#refreshMargin').addEventListener('click', loadShadowPublications);
   document.querySelectorAll('.run-collect').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
@@ -364,6 +473,7 @@ function initialize() {
 
   if (getToken()) {
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
+    loadShadowPublications();
   }
   setInterval(() => { loadJobs(); loadLogs(); loadAnnouncementQueue(); }, 3000);
 }

@@ -29,6 +29,13 @@ components:
       type: apiKey
       in: header
       name: X-Internal-Token
+  headers:
+    LegacyMarginCacheControl:
+      description: Phase 0 동안 legacy 안전마진 값의 재사용을 막는다.
+      schema: { type: string, const: no-store }
+    LegacyMarginDeprecation:
+      description: 응답에 deprecated legacy 안전마진 필드가 포함되어 있음을 알린다.
+      schema: { type: string, const: 'true' }
   responses:
     Error400:
       description: 검증 실패
@@ -165,7 +172,7 @@ components:
 
     UrgentEvent:
       type: object
-      description: W1/M2 히어로 카드 — refId 공고 딥링크·안전마진 칩(매매형)·보증금/발표일 칩(임대형)
+      description: W1/M2 히어로 카드 — refId 공고 딥링크·분양가상한제(매매형)·보증금/발표일 칩(임대형)
       properties:
         eventId: { type: integer, format: int64 }
         refId: { type: integer, format: int64, description: '공고 id (딥링크 /announcements/{refId})' }
@@ -179,9 +186,9 @@ components:
         sourceName: { type: [string, 'null'] }
         supplyType: { type: [string, 'null'] }
         priceCap: { type: [boolean, 'null'] }
-        marginGrade: { type: [string, 'null'], description: 대표 안전마진 등급 (HIGH/MID/LOW/UNAVAILABLE) }
-        marginHouseType: { type: [string, 'null'], description: 최고 마진 주택형 (예 084.9842A) }
-        marginManwon: { type: [integer, 'null'], format: int64 }
+        marginGrade: { type: [string, 'null'], deprecated: true, description: 'legacy 안전마진 등급. Phase 0부터 항상 null' }
+        marginHouseType: { type: [string, 'null'], deprecated: true, description: 'legacy 최고 마진 주택형. Phase 0부터 항상 null' }
+        marginManwon: { type: [integer, 'null'], format: int64, deprecated: true, description: 'legacy 안전마진 금액. Phase 0부터 항상 null' }
         depositManwon: { type: [integer, 'null'], format: int64, description: 임대형 최소 공급금액(보증금) }
         winnerAnnounceDate: { type: [string, 'null'], format: date }
 
@@ -406,13 +413,15 @@ components:
         supplyType: { type: [string, 'null'], enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE, null] }
         sourceName: { type: [string, 'null'] }
         sourceUrl: { type: [string, 'null'] }
-        marginGrade: { type: [string, 'null'], enum: [HIGH, MID, LOW, UNAVAILABLE, null] }
+        marginGrade: { type: [string, 'null'], enum: [HIGH, MID, LOW, UNAVAILABLE, null], deprecated: true, description: 'legacy 안전마진 등급. Phase 0부터 항상 null' }
         priceCap: { type: [boolean, 'null'] }
         unranked: { type: [boolean, 'null'] }
         currentRate: { type: [number, 'null'], description: RATE_DECISION 카드 「현재 N%」 — 최신 BASE_RATE 스냅샷 }
 
     UnitMargin:
       type: object
+      deprecated: true
+      description: legacy 안전마진 단위 결과. Phase 0부터 공개 응답에 직렬화하지 않는다.
       properties:
         houseType: { type: [string, 'null'] }
         areaM2: { type: [number, 'null'] }
@@ -425,6 +434,8 @@ components:
 
     AnnouncementMargin:
       type: object
+      deprecated: true
+      description: legacy 안전마진 결과. Phase 0부터 공고 상세의 margin은 항상 null이다.
       properties:
         announcementId: { type: integer, format: int64 }
         priceCap: { type: boolean }
@@ -501,9 +512,9 @@ components:
         winnerAnnounceDate: { type: [string, 'null'], format: date }
         sourceName: { type: string }
         sourceUrl: { type: [string, 'null'] }
-        marginGrade: { type: [string, 'null'], enum: [HIGH, MID, LOW, UNAVAILABLE, null], description: 대표 안전마진 등급(W2/M3 목록 컬럼) — 분석 불가 시 null }
-        marginHouseType: { type: [string, 'null'], description: 최고 마진 주택형 (M3 카드 「59A +1.7억」) }
-        marginManwon: { type: [integer, 'null'], format: int64 }
+        marginGrade: { type: [string, 'null'], enum: [HIGH, MID, LOW, UNAVAILABLE, null], deprecated: true, description: 'legacy 안전마진 등급. Phase 0부터 항상 null' }
+        marginHouseType: { type: [string, 'null'], deprecated: true, description: 'legacy 최고 마진 주택형. Phase 0부터 항상 null' }
+        marginManwon: { type: [integer, 'null'], format: int64, deprecated: true, description: 'legacy 안전마진 금액. Phase 0부터 항상 null' }
         priceCap: { type: [boolean, 'null'], description: 분양가상한제 (W2 서브라인) }
         providerCode: { type: string, description: 수집 소스 코드 (LH_NOTICE/ADMIN_MANUAL 등) }
         presentationType: { type: string, enum: [SALE, COMPLEX_RENTAL, SCATTERED_RENTAL] }
@@ -535,7 +546,10 @@ components:
             summary: { type: object, additionalProperties: true }
             collectedAt: { type: string, format: date-time }
             updatedAt: { type: string, format: date-time }
-            margin: { oneOf: [ { $ref: '#/components/schemas/AnnouncementMargin' }, { type: 'null' } ] }
+            margin:
+              deprecated: true
+              description: legacy 안전마진 상세. Phase 0부터 항상 null
+              oneOf: [ { $ref: '#/components/schemas/AnnouncementMargin' }, { type: 'null' } ]
             schedules: { type: array, items: { $ref: '#/components/schemas/AnnouncementSchedule' } }
             sites: { type: array, items: { $ref: '#/components/schemas/AnnouncementSite' } }
             attachments: { type: array, items: { $ref: '#/components/schemas/AnnouncementAttachment' } }
@@ -596,6 +610,78 @@ components:
         partialRuns24h: { type: integer }
         failedRuns24h: { type: integer }
         displayAvailable: { type: boolean }
+
+    ShadowMarginPublication:
+      type: object
+      required: [publicationId, announcementId, publicationScope, publishedAt, calculationDate, calculatedAt, formulaVersion, configVersion, status, expectedPrimaryUnitCount, completedPrimaryUnitCount, snapshotCount, unavailableCount]
+      properties:
+        publicationId: { type: integer, format: int64 }
+        announcementId: { type: integer, format: int64 }
+        announcementTitle: { type: [string, 'null'] }
+        publicationScope: { type: string, enum: [SHADOW] }
+        publishedAt: { type: string, format: date-time }
+        calculationDate: { type: string, format: date }
+        calculatedAt: { type: string, format: date-time }
+        formulaVersion: { type: string }
+        configVersion: { type: string }
+        status: { type: string, enum: [RUNNING, COMPLETED, FAILED] }
+        expectedPrimaryUnitCount: { type: integer }
+        completedPrimaryUnitCount: { type: integer }
+        snapshotCount: { type: integer }
+        unavailableCount: { type: integer }
+
+    ShadowMarginSnapshot:
+      type: object
+      properties:
+        snapshotId: { type: integer, format: int64 }
+        announcementUnitId: { type: integer, format: int64 }
+        houseType: { type: [string, 'null'] }
+        areaM2: { type: [number, 'null'] }
+        evaluationRole: { type: string, enum: [PRIMARY, REFERENCE] }
+        valuationBasis: { type: string }
+        candidatePolicyId: { type: [string, 'null'] }
+        evidenceBasis: { type: [string, 'null'] }
+        capturedModelStatus: { type: [string, 'null'], enum: [SHADOW, null] }
+        priceVerdict: { type: [string, 'null'] }
+        unavailableReason: { type: [string, 'null'] }
+        pointEstimateManwon: { type: [number, 'null'] }
+        evidenceP25Manwon: { type: [number, 'null'] }
+        evidenceP75Manwon: { type: [number, 'null'] }
+        transactionCount: { type: integer }
+        distinctComplexCount: { type: integer }
+        marketAsOfDate: { type: [string, 'null'], format: date }
+        evidenceCutoffDate: { type: [string, 'null'], format: date }
+        comparableEndDate: { type: [string, 'null'], format: date }
+        indexCode: { type: [string, 'null'] }
+        indexReferenceMonth: { type: [string, 'null'] }
+
+    ShadowMarginDetail:
+      type: object
+      required: [publication, snapshots]
+      properties:
+        publication: { $ref: '#/components/schemas/ShadowMarginPublication' }
+        snapshots:
+          type: array
+          items: { $ref: '#/components/schemas/ShadowMarginSnapshot' }
+
+    ShadowMarginComparable:
+      type: object
+      properties:
+        comparableId: { type: integer, format: int64 }
+        transactionRevisionId: { type: integer, format: int64 }
+        included: { type: boolean }
+        reason: { type: string }
+        modelInputPrice: { type: [number, 'null'] }
+        timeAdjustedPrice: { type: [number, 'null'] }
+        candidateValue: { type: [number, 'null'] }
+        complexId: { type: [string, 'null'], format: uuid }
+        propertyInterest: { type: [string, 'null'] }
+        distanceM: { type: [number, 'null'] }
+        rank: { type: [integer, 'null'] }
+        contractDate: { type: string, format: date }
+        areaM2: { type: [number, 'null'] }
+        rawPriceManwon: { type: [integer, 'null'], format: int64 }
+        dealingType: { type: [string, 'null'] }
 
     CollectJobLog:
       type: object
@@ -820,7 +906,12 @@ paths:
       summary: 홈 피드 합성
       security: [{ anonymousId: [] }]
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FeedHome' } } } }
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { $ref: '#/components/headers/LegacyMarginCacheControl' }
+            Deprecation: { $ref: '#/components/headers/LegacyMarginDeprecation' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/FeedHome' } } }
         '404': { $ref: '#/components/responses/Error404' }
 
   /v1/market-index/house-price-outlook:
@@ -887,7 +978,12 @@ paths:
         - { name: region, in: query, schema: { type: string }, description: 자치구 필터 }
         - { name: scope, in: query, schema: { type: string, enum: [WATCH, SEOUL, GYEONGGI, ALL] }, description: 지역범위 4단(F3/F4). region과 배타 — 같이 오면 region 우선. WATCH는 X-Anonymous-Id 헤더 필요 }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CalendarItem' } } } } }
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { $ref: '#/components/headers/LegacyMarginCacheControl' }
+            Deprecation: { $ref: '#/components/headers/LegacyMarginDeprecation' }
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CalendarItem' } } } }
         '400': { $ref: '#/components/responses/Error400' }
 
   /v1/announcements:
@@ -906,13 +1002,24 @@ paths:
         - { name: targetGroups, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true, description: YOUTH/NEWLYWED 등 모집 대상 }
         - { name: supplyCountMin, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 총 모집 세대수 하한(이상) }
         - { name: supplyCountMax, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 총 모집 세대수 상한(이하) }
-        - { name: marginGrades, in: query, schema: { type: array, items: { type: string, enum: [HIGH, MID, LOW, UNAVAILABLE] } }, style: form, explode: true, description: 안전마진 등급 필터(F1/F4). 등급은 조회 시 계산되므로 후보 500건 캡 내에서 걸러짐 }
+        - name: marginGrades
+          in: query
+          deprecated: true
+          schema: { type: array, items: { type: string, enum: [HIGH, MID, LOW, UNAVAILABLE] } }
+          style: form
+          explode: true
+          description: legacy 안전마진 등급 필터. HIGH/MID/LOW만 요청하면 0건이고 UNAVAILABLE 포함 시 나머지 조건에 맞는 SALE 공고를 반환한다.
         - { name: status, in: query, schema: { type: string, enum: [OPEN, UPCOMING, CLOSED] }, description: 접수 상태(F1). OPEN=접수중 · UPCOMING=접수 예정 · CLOSED=마감 }
         - { name: deadlineWithin, in: query, schema: { type: integer }, description: '마감까지 D-N 이내(F1. 예 3, 7)' }
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementList' } } } }
+        '200':
+          description: 접수 마감일 오름차순(동일 마감일은 id 오름차순, 마감일 없음은 마지막)으로 정렬
+          headers:
+            Cache-Control: { $ref: '#/components/headers/LegacyMarginCacheControl' }
+            Deprecation: { $ref: '#/components/headers/LegacyMarginDeprecation' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementList' } } }
         '400': { $ref: '#/components/responses/Error400' }
   /v1/announcements/{id}:
     get:
@@ -921,7 +1028,12 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementDetail' } } } }
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { $ref: '#/components/headers/LegacyMarginCacheControl' }
+            Deprecation: { $ref: '#/components/headers/LegacyMarginDeprecation' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementDetail' } } }
         '404': { $ref: '#/components/responses/Error404' }
 
   /v1/transactions/recent:
@@ -1071,6 +1183,43 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SourceHealthItem' } } } } }
         '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/shadow:
+    get:
+      tags: [internal]
+      summary: 현재 Phase 2 SHADOW publication 목록
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ShadowMarginPublication' } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/shadow/{publicationId}:
+    get:
+      tags: [internal]
+      summary: Phase 2 SHADOW publication 주택형 snapshot 상세
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: publicationId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ShadowMarginDetail' } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { $ref: '#/components/responses/Error404' }
+
+  /internal/margin/shadow/snapshots/{snapshotId}/comparables:
+    get:
+      tags: [internal]
+      summary: Phase 2 SHADOW snapshot 사용·제외 비교거래 근거
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: snapshotId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: included, in: query, schema: { type: boolean }, description: 생략하면 사용·제외 전체 }
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 1000 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ShadowMarginComparable' } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { $ref: '#/components/responses/Error404' }
 
   /internal/admin/collect:
     post:

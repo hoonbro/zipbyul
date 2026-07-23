@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { SearchX, SlidersHorizontal } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { MarginBadge } from '../components/MarginBadge'
 import {
   Button,
   cx,
@@ -30,13 +29,6 @@ const SCOPES: { value: RegionScope; label: string }[] = [
 
 const QUICK_SUPPLY_TYPES = ['PRIVATE_SALE', 'UNRANKED', 'HAPPY_HOUSE', 'PURCHASE_RENTAL', 'OFFICETEL'] as const
 
-const MARGIN_GRADES = [
-  { value: 'HIGH', label: '높음', on: 'border-up/45 bg-up/10 text-up' },
-  { value: 'MID', label: '보통', on: 'border-warn/40 bg-warn/8 text-warn' },
-  { value: 'LOW', label: '낮음', on: 'border-down/40 bg-down/8 text-down' },
-  { value: 'UNAVAILABLE', label: '표본 부족', on: 'border-line-input bg-surface-3 text-ink-2' },
-] as const
-
 const STATUS_LABELS: Record<string, string> = { OPEN: '접수중', UPCOMING: '접수 예정', CLOSED: '마감' }
 
 const PRESENTATION_TYPES = [
@@ -52,22 +44,12 @@ const SUPPLY_COUNT_RANGES = [
   { label: '300세대 이상', min: 300, max: null },
 ] as const
 
-const RENTAL_SUPPLY_TYPES = new Set([
-  'HAPPY_HOUSE',
-  'NATIONAL_RENTAL',
-  'PURCHASE_RENTAL',
-  'JEONSE_RENTAL',
-  'YOUTH_SAFE_HOUSE',
-  'LONG_TERM_JEONSE',
-])
-
 interface AnnFilters {
   regions: string[]
   supplyTypes: string[]
   presentationType: '' | 'SALE' | 'COMPLEX_RENTAL' | 'SCATTERED_RENTAL'
   supplyCountMin: number | null
   supplyCountMax: number | null
-  marginGrades: string[]
   status: '' | 'OPEN' | 'UPCOMING' | 'CLOSED'
   deadlineWithin: number | null
 }
@@ -78,7 +60,6 @@ const EMPTY_FILTERS: AnnFilters = {
   presentationType: '',
   supplyCountMin: null,
   supplyCountMax: null,
-  marginGrades: [],
   status: '',
   deadlineWithin: null,
 }
@@ -105,24 +86,6 @@ function DeadlineLabel({ d, className }: { d: number | null; className?: string 
   return <DdayBadge d={d} className={className} />
 }
 
-function marginFallback(supplyType: string | null): string | undefined {
-  return supplyType && RENTAL_SUPPLY_TYPES.has(supplyType) ? '임대형' : undefined
-}
-
-/** 주택형 축약: 084.9842A → 84A (M3 「59A +1.7억」) */
-function shortHouseType(t: string): string {
-  const m = /^(\d+(?:\.\d+)?)(.*)$/.exec(t)
-  return m ? `${Math.round(Number(m[1]))}${m[2]}` : t
-}
-
-function marginAmount(manwon: number): string {
-  const abs = Math.abs(manwon)
-  const amount = abs >= 10000
-    ? `${Number.isInteger(abs / 10000) ? abs / 10000 : (abs / 10000).toFixed(1)}억`
-    : `${abs.toLocaleString()}만`
-  return `${manwon >= 0 ? '+' : '-'}${amount}`
-}
-
 function toParams(f: AnnFilters, scope: RegionScope | undefined): AnnouncementParams {
   return {
     regions: f.regions.length > 0 ? f.regions : undefined,
@@ -131,7 +94,6 @@ function toParams(f: AnnFilters, scope: RegionScope | undefined): AnnouncementPa
     presentationType: f.presentationType || undefined,
     supplyCountMin: f.supplyCountMin ?? undefined,
     supplyCountMax: f.supplyCountMax ?? undefined,
-    marginGrades: f.marginGrades.length > 0 ? f.marginGrades : undefined,
     status: f.status || undefined,
     deadlineWithin: f.deadlineWithin ?? undefined,
   }
@@ -255,26 +217,6 @@ function AnnouncementFilterSheet({ initial, scope, onApply, onClose }: {
           </div>
         </FilterSection>
 
-        <FilterSection label="안전마진 등급">
-          <div className="flex gap-1.5">
-            {MARGIN_GRADES.map((g) => (
-              <button
-                key={g.value}
-                type="button"
-                onClick={() => set({ marginGrades: toggle(d.marginGrades, g.value) })}
-                className={cx(
-                  'flex-1 rounded-inner border py-2.5 text-xs font-bold transition',
-                  d.marginGrades.includes(g.value)
-                    ? `border-[1.5px] font-extrabold ${g.on}`
-                    : 'border-line-input bg-surface-2 text-muted',
-                )}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-        </FilterSection>
-
         <div className="grid grid-cols-1 gap-5">
           <FilterSection label="접수 상태">
             <div className="flex gap-1.5">
@@ -337,7 +279,6 @@ export default function Announcements() {
     presentationType: (searchParams.get('presentationType') ?? '') as AnnFilters['presentationType'],
     supplyCountMin: searchParams.get('supplyCountMin') ? Number(searchParams.get('supplyCountMin')) : null,
     supplyCountMax: searchParams.get('supplyCountMax') ? Number(searchParams.get('supplyCountMax')) : null,
-    marginGrades: csv('marginGrades'),
     status: statusParam == null
       ? 'OPEN'
       : statusParam === 'ALL'
@@ -371,7 +312,6 @@ export default function Announcements() {
       presentationType: f.presentationType || null,
       supplyCountMin: f.supplyCountMin != null ? String(f.supplyCountMin) : null,
       supplyCountMax: f.supplyCountMax != null ? String(f.supplyCountMax) : null,
-      marginGrades: f.marginGrades.join(',') || null,
       status: f.status || 'ALL',
       deadlineWithin: f.deadlineWithin != null ? String(f.deadlineWithin) : null,
     })
@@ -403,10 +343,6 @@ export default function Announcements() {
           remove: () => patchParams({ supplyCountMin: null, supplyCountMax: null }),
         }]
       : []),
-    ...filters.marginGrades.map((g) => ({
-      label: `마진 ${MARGIN_GRADES.find((m) => m.value === g)?.label ?? g}`,
-      remove: () => patchParams({ marginGrades: filters.marginGrades.filter((x) => x !== g).join(',') || null }),
-    })),
     ...(filters.status && filters.status !== 'OPEN'
       ? [{ label: STATUS_LABELS[filters.status], remove: () => patchParams({ status: 'ALL' }) }]
       : []),
@@ -556,13 +492,12 @@ export default function Announcements() {
         <>
           <p className="font-mono text-xs font-medium text-faint">총 {data.totalCount}건</p>
 
-          {/* 웹 테이블 (lg 이상) — 공고 | 공급유형 | 접수 기간 | 안전마진 | 마감 */}
+          {/* 웹 테이블 (lg 이상) — 공고 | 공급유형 | 접수 기간 | 마감 */}
           <div className="hidden lg:block">
-            <div className="grid grid-cols-[1fr_110px_150px_110px_96px] gap-3 border-b border-line px-4 pb-2 text-[11px] font-bold text-muted">
+            <div className="grid grid-cols-[1fr_110px_150px_96px] gap-3 border-b border-line px-4 pb-2 text-[11px] font-bold text-muted">
               <span>공고</span>
               <span>공급유형</span>
               <span>접수 기간</span>
-              <span>안전마진</span>
               <span>마감</span>
             </div>
             <ul>
@@ -574,7 +509,7 @@ export default function Announcements() {
                     <Link
                       to={`/announcements/${a.id}`}
                       className={cx(
-                        'grid grid-cols-[1fr_110px_150px_110px_96px] items-center gap-3 border-b px-4 py-3 transition hover:bg-surface',
+                        'grid grid-cols-[1fr_110px_150px_96px] items-center gap-3 border-b px-4 py-3 transition hover:bg-surface',
                         closing ? 'border-warn/25 bg-warn/4' : 'border-line',
                       )}
                     >
@@ -595,14 +530,6 @@ export default function Announcements() {
                       </span>
                       <span className="font-mono text-xs font-medium text-muted">
                         {md(a.applyStart)} – {md(a.applyEnd)}
-                      </span>
-                      <span className="flex flex-col items-start gap-0.5">
-                        <MarginBadge grade={a.marginGrade} fallbackLabel={marginFallback(a.supplyType)} />
-                        {a.marginHouseType && a.marginManwon != null && (
-                          <span className="font-mono text-[11px] font-bold text-up">
-                            {shortHouseType(a.marginHouseType)} {marginAmount(a.marginManwon)}
-                          </span>
-                        )}
                       </span>
                       <span><DeadlineLabel d={d} /></span>
                     </Link>
@@ -630,7 +557,7 @@ export default function Announcements() {
                       <TagBadge color="var(--color-muted)">
                         {SUPPLY_TYPE_LABELS[a.supplyType ?? ''] ?? a.supplyType ?? '기타'}
                       </TagBadge>
-                      <MarginBadge grade={a.marginGrade} fallbackLabel={marginFallback(a.supplyType)} />
+                      {a.priceCap && <TagBadge color="var(--color-muted)">분상제</TagBadge>}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-extrabold text-ink">{a.title ?? '(제목 없음)'}</p>
@@ -639,13 +566,6 @@ export default function Announcements() {
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
-                      {a.marginHouseType && a.marginManwon != null && (
-                        <p
-                          className={`mt-1 font-mono text-[11px] font-bold ${a.marginManwon >= 0 ? 'text-up' : 'text-down'}`}
-                        >
-                          {shortHouseType(a.marginHouseType)} {marginAmount(a.marginManwon)}
-                        </p>
-                      )}
                     </div>
                     <span className="shrink-0"><DeadlineLabel d={d} /></span>
                     <span className="shrink-0 text-faint">›</span>

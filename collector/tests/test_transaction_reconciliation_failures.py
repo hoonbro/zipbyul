@@ -95,8 +95,29 @@ def test_cancellation_updates_existing_transaction_without_new_event(
         cancelled = conn.execute(
             "SELECT cancelled FROM real_estate_transactions"
         ).fetchone()["cancelled"]
+        revisions = conn.execute(
+            """
+            SELECT revision_no, source_status, property_type, property_interest
+            FROM transaction_revision
+            ORDER BY revision_no
+            """
+        ).fetchall()
 
     assert cancelled is True
+    assert [dict(revision) for revision in revisions] == [
+        {
+            "revision_no": 1,
+            "source_status": "ACTIVE",
+            "property_type": "APARTMENT",
+            "property_interest": "COMPLETED_OWNERSHIP",
+        },
+        {
+            "revision_no": 2,
+            "source_status": "CANCELLED",
+            "property_type": "APARTMENT",
+            "property_interest": "COMPLETED_OWNERSHIP",
+        },
+    ]
 
 
 def test_partial_snapshot_never_cancels_existing_transaction(monkeypatch, postgres_get_conn):
@@ -287,6 +308,18 @@ def _prepare_database(monkeypatch, postgres_get_conn):
     monkeypatch.setattr(base, "get_conn", postgres_get_conn)
     monkeypatch.setattr(molit, "get_conn", postgres_get_conn)
     with postgres_get_conn() as conn:
+        conn.execute(
+            """
+            TRUNCATE margin_evaluation_publication_current,
+                     margin_evaluation_publication,
+                     margin_evaluation_comparable,
+                     margin_evaluation_snapshot,
+                     margin_evaluation_subject,
+                     margin_evaluation_announcement,
+                     margin_evaluation_batch,
+                     transaction_price_component, transaction_revision
+            """
+        )
         conn.execute("DELETE FROM notification_logs")
         conn.execute("DELETE FROM domain_event")
         conn.execute("DELETE FROM real_estate_transactions")

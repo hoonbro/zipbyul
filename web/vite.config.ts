@@ -5,6 +5,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  server: {
+    proxy: {
+      '/v1': 'http://127.0.0.1:8080',
+    },
+  },
   preview: {
     allowedHosts: ['.trycloudflare.com'],
     proxy: {
@@ -36,6 +41,12 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/firebase-push\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/firebase-push/**'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/v1/'),
+            handler: 'NetworkOnly',
+          },
+        ],
       },
     }),
   ],

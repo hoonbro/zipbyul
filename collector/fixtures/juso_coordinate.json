@@ -1,0 +1,20 @@
+{
+  "results": {
+    "common": {
+      "errorMessage": "정상",
+      "errorCode": "0"
+    },
+    "juso": [
+      {
+        "admCd": "1114016500",
+        "rnMgtSn": "111403101013",
+        "udrtYn": "0",
+        "buldMnnm": "400",
+        "buldSlno": "0",
+        "bdMgtSn": "1114016500117560000123456",
+        "entX": "954000.000",
+        "entY": "1952000.000"
+      }
+    ]
+  }
+}

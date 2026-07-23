@@ -1,0 +1,23 @@
+{
+  "results": {
+    "common": {
+      "errorMessage": "정상",
+      "countPerPage": "10",
+      "totalCount": "1",
+      "errorCode": "0",
+      "currentPage": "1"
+    },
+    "juso": [
+      {
+        "roadAddr": "서울특별시 중구 청계천로 400",
+        "jibunAddr": "서울특별시 중구 황학동 1756 청계 노르웨이숲",
+        "admCd": "1114016500",
+        "rnMgtSn": "111403101013",
+        "udrtYn": "0",
+        "buldMnnm": "400",
+        "buldSlno": "0",
+        "bdMgtSn": "1114016500117560000123456"
+      }
+    ]
+  }
+}

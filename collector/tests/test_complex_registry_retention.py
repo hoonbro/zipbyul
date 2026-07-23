@@ -33,6 +33,18 @@ def _upsert(conn, *, day: int, price: int, key: str, cancelled: bool = False) ->
 
 def test_transaction_writer_refreshes_registry_idempotently(postgres_get_conn):
     with postgres_get_conn() as conn:
+        conn.execute(
+            """
+            TRUNCATE margin_evaluation_publication_current,
+                     margin_evaluation_publication,
+                     margin_evaluation_comparable,
+                     margin_evaluation_snapshot,
+                     margin_evaluation_subject,
+                     margin_evaluation_announcement,
+                     margin_evaluation_batch,
+                     transaction_price_component, transaction_revision
+            """
+        )
         conn.execute("DELETE FROM housing_complex WHERE gu_name='강남구' AND complex_norm='테스트아파트'")
         conn.execute("DELETE FROM real_estate_transactions WHERE complex_name='테스트 아파트 1차'")
         assert _upsert(conn, day=10, price=100_000, key="registry-1") is True

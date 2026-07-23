@@ -3,7 +3,26 @@
 import httpx
 
 from jipbyul_collector.adapters import applyhome, base
-from jipbyul_collector.adapters.applyhome import ApplyhomePblPvtRentAdapter
+from jipbyul_collector.adapters.applyhome import (
+    ApplyhomePblPvtRentAdapter,
+    _unranked_summary,
+)
+
+
+def test_unranked_summary_keeps_project_review_evidence():
+    item = {
+        "HSSPLY_ADRES": "서울특별시 중구 황학동 1756번지 일원",
+        "TOT_SUPLY_HSHLDCO": 19,
+        "MVN_PREARNGE_YM": "202807",
+        "BSNS_MBY_NM": "황학동청계지역주택조합",
+    }
+
+    assert _unranked_summary(item) == {
+        "공급위치": "서울특별시 중구 황학동 1756번지 일원",
+        "총공급세대수": 19,
+        "입주예정월": "202807",
+        "사업주체": "황학동청계지역주택조합",
+    }
 
 
 def test_generic_public_support_rental_stays_raw_and_is_counted_as_excluded(

@@ -1,44 +1,9 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, FileWarning } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { MarginBadge } from '../components/MarginBadge'
 import { Button, DdayBadge, ErrorState, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
 import { SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncement } from '../lib/hooks'
-import type { AnnouncementMargin } from '../lib/types'
-
-// 비교 기준 단위 (백엔드 basisLevel). 동·구 단계는 준신축만 비교(신축 보정).
-const BASIS_LABEL: Record<string, string> = {
-  COMPLEX: '같은 단지 실거래',
-  PRESALE: '인근 분양권 실거래',
-  PRESALE_GU: '자치구·분양권 실거래',
-  DONG: '같은 동·준신축 실거래',
-  GU: '자치구·준신축 실거래',
-}
-
-const SALE_SUPPLY_TYPES = new Set(['PRIVATE_SALE', 'UNRANKED', 'PUBLIC_SALE', 'OFFICETEL'])
-const RENTAL_SUPPLY_TYPES = new Set([
-  'HAPPY_HOUSE',
-  'NATIONAL_RENTAL',
-  'PURCHASE_RENTAL',
-  'JEONSE_RENTAL',
-  'YOUTH_SAFE_HOUSE',
-  'LONG_TERM_JEONSE',
-])
-
-const eok = (manwon: number | null): string => {
-  if (manwon == null) return '—'
-  const v = manwon / 10000
-  return `${Number.isInteger(v) ? v : v.toFixed(1)}억`
-}
-const marginText = (manwon: number | null): string => {
-  if (manwon == null) return '—'
-  return `${manwon >= 0 ? '+' : '-'}${eok(Math.abs(manwon))}`
-}
-const ratioText = (ratio: number | null): string => {
-  if (ratio == null) return ''
-  return ` ${ratio >= 0 ? '+' : ''}${(ratio * 100).toFixed(0)}%`
-}
 
 function ddayOf(iso: string | null): number | null {
   if (!iso) return null
@@ -52,10 +17,6 @@ const md = (iso: string | null): string => {
   if (!iso) return '미정'
   const m = /^\d{4}-(\d{2})-(\d{2})/.exec(iso)
   return m ? `${Number(m[1])}/${Number(m[2])}` : iso
-}
-
-function marginFallback(supplyType: string | null): string | undefined {
-  return supplyType && RENTAL_SUPPLY_TYPES.has(supplyType) ? '임대형' : undefined
 }
 
 function nextSchedule(items: { label: string; date: string | null }[]) {
@@ -122,61 +83,6 @@ function ScheduleTimeline({
   )
 }
 
-function MarginSection({ margin }: { margin: AnnouncementMargin }) {
-  const sample = Math.max(0, ...margin.units.map((u) => u.sampleCount))
-  return (
-    <section className="rounded-card border border-up/25 bg-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-extrabold">안전마진</h2>
-        <MarginBadge grade={margin.representativeGrade} />
-        {margin.priceCap && <TagBadge color="var(--color-muted)">분상제</TagBadge>}
-        {margin.unranked && <TagBadge color="var(--color-muted)">무순위</TagBadge>}
-      </div>
-
-      {/* 주택형 | 분양가 | 시세 중위 | 마진 */}
-      <div className="grid grid-cols-[56px_1fr_1fr_1fr] gap-2 font-mono text-[13px] font-medium">
-        <span className="text-[11px] font-bold text-muted">주택형</span>
-        <span className="text-right text-[11px] font-bold text-muted">분양가</span>
-        <span className="text-right text-[11px] font-bold text-muted">시세 중위</span>
-        <span className="text-right text-[11px] font-bold text-muted">마진</span>
-        {margin.units.map((u, i) => {
-          const unavailable = u.grade === 'UNAVAILABLE'
-          const marginColor = { HIGH: 'text-up', MID: 'text-warn', LOW: 'text-down' }[u.grade] ?? 'text-ink-2'
-          return (
-            <div key={`${u.houseType}-${i}`} className="col-span-4 grid grid-cols-subgrid border-t border-line py-1.5">
-              <span className="font-sans font-bold text-ink">{u.houseType ?? '—'}</span>
-              <span className="text-right text-ink-2">{eok(u.supplyAmountManwon)}</span>
-              <span className="text-right text-ink-2">{unavailable ? '표본 부족' : eok(u.marketMedianManwon)}</span>
-              <span className={cx('text-right font-bold', unavailable ? 'text-faint' : marginColor)}>
-                {unavailable ? '—' : marginText(u.marginManwon) + ratioText(u.marginRatio)}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-
-      <p className="mt-3 text-[11px] leading-[1.55] text-muted">
-        비교 기준 <span className="font-bold text-ink-2">{margin.basisLevel ? BASIS_LABEL[margin.basisLevel] : '인근 실거래'}</span>
-        {` · ${margin.basisMonths}개월 · ±5㎡${sample > 0 ? ` · 표본 ${sample}건` : ''} (${margin.basisRegion})`}
-        <br />
-        참고용 지표이며 투자 판단의 근거가 아닙니다.
-      </p>
-    </section>
-  )
-}
-
-/** 주택형·분양가 입력 데이터가 없어 안전마진을 계산할 수 없는 정상 상태. */
-function MarginUnavailableCard() {
-  return (
-    <div className="rounded-card border border-dashed border-line-float p-4 text-center">
-      <p className="text-[13px] font-extrabold text-muted">안전마진 분석 정보가 없어요</p>
-      <p className="mt-1 text-[11px] leading-[1.55] text-faint">
-        분양가 또는 주택형 정보가 제공되지 않아 안전마진을 계산할 수 없습니다.
-      </p>
-    </div>
-  )
-}
-
 export default function AnnouncementDetail() {
   const { id } = useParams()
   const { data, isLoading, isError } = useAnnouncement(Number(id))
@@ -213,8 +119,6 @@ export default function AnnouncementDetail() {
   ]
   const next = nextSchedule(schedule)
 
-  const marginMissing = !data.margin && SALE_SUPPLY_TYPES.has(data.supplyType ?? '')
-
   return (
     <div className="flex flex-col gap-5">
       <Link to="/announcements" className="inline-flex items-center gap-1 text-sm font-bold text-muted">
@@ -243,11 +147,14 @@ export default function AnnouncementDetail() {
             <span className="text-sm font-bold text-faint">일정 종료</span>
           )}
         </SummaryPill>
-        <SummaryPill label="안전마진">
-          <MarginBadge
-            grade={data.margin?.representativeGrade}
-            fallbackLabel={marginFallback(data.supplyType) ?? (marginMissing ? '분석 불가' : undefined)}
-          />
+        <SummaryPill label="공급 특징">
+          <div className="flex flex-wrap gap-1.5">
+            {data.priceCap && <TagBadge color="var(--color-muted)">분양가상한제</TagBadge>}
+            {data.supplyType === 'UNRANKED' && <TagBadge color="var(--color-muted)">무순위</TagBadge>}
+            {!data.priceCap && data.supplyType !== 'UNRANKED' && (
+              <span className="text-sm font-bold text-faint">—</span>
+            )}
+          </div>
         </SummaryPill>
         <SummaryPill label="출처">
           <span className="line-clamp-1 text-sm font-bold text-ink">{data.sourceName}</span>
@@ -256,9 +163,6 @@ export default function AnnouncementDetail() {
 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
-          {data.margin && data.margin.units.length > 0 && <MarginSection margin={data.margin} />}
-          {marginMissing && <MarginUnavailableCard />}
-
           {data.summary && Object.keys(data.summary).length > 0 && (
             <dl className="rounded-card border border-line-card bg-surface px-4">
               {Object.entries(data.summary).map(([k, v], i, arr) => (

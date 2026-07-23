@@ -1,0 +1,41 @@
+{
+  "page": 1,
+  "perPage": 1000,
+  "totalCount": 3,
+  "currentCount": 3,
+  "matchCount": 3,
+  "data": [
+    {
+      "COMPLEX_PK": "REB-COMPLEX-0001",
+      "PNU": "1114016500117560000",
+      "ADRES": "서울특별시 중구 황학동 1756번지 일원",
+      "COMPLEX_NM1": "청계 노르웨이숲",
+      "COMPLEX_NM2": "청계노르웨이숲",
+      "COMPLEX_NM3": "청계 노르웨이숲",
+      "COMPLEX_GB_CD": "1",
+      "DONG_CNT": 4,
+      "UNIT_CNT": 404,
+      "USEAPR_DT": "20280731"
+    },
+    {
+      "COMPLEX_PK": "REB-COMPLEX-NON-APT",
+      "PNU": "1114016500117570000",
+      "ADRES": "서울특별시 중구 황학동 1757번지",
+      "COMPLEX_NM1": "공동주택 외 유형",
+      "COMPLEX_GB_CD": "2",
+      "DONG_CNT": 1,
+      "UNIT_CNT": 20,
+      "USEAPR_DT": "20250131"
+    },
+    {
+      "COMPLEX_PK": "REB-COMPLEX-MISSING",
+      "PNU": "",
+      "ADRES": "",
+      "COMPLEX_NM1": "주소 결측 단지",
+      "COMPLEX_GB_CD": "1",
+      "DONG_CNT": 1,
+      "UNIT_CNT": null,
+      "USEAPR_DT": ""
+    }
+  ]
+}

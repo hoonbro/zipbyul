@@ -43,6 +43,12 @@ def _make_hash(*parts) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _property_type(source_code: str) -> str:
+    if source_code in {"APPLYHOME_APT", "APPLYHOME_UNRANKED"}:
+        return "APARTMENT"
+    return "UNKNOWN"
+
+
 def _notification_time(day: date) -> datetime:
     """예약 알림 시각은 DB 세션 timezone과 무관하게 KST 09:00으로 고정한다."""
     return datetime.combine(day, time(9, 0), tzinfo=KST)
@@ -267,6 +273,7 @@ def upsert_announcement(
     """
     require_contract_value("supply_type", supply_type, SUPPLY_TYPES)
     dedup_hash = _make_hash(source_code, source_ref_id)
+    property_type = _property_type(source_code)
 
     apply_start_d  = _parse_date(apply_start)
     apply_end_d    = _parse_date(apply_end)
@@ -289,13 +296,13 @@ def upsert_announcement(
                  gu_name, bjd_code, apply_start, apply_end,
                  winner_announce_date, contract_date,
                  source_url, summary_json, price_cap_yn,
-                 dong_name, complex_norm, dedup_hash)
+                 dong_name, complex_norm, dedup_hash, property_type)
             VALUES
                 (%s, %s, %s, %s, %s,
                  %s, %s, %s, %s,
                  %s, %s,
                  %s, %s, %s,
-                 %s, %s, %s)
+                 %s, %s, %s, %s)
             ON CONFLICT (dedup_hash) DO UPDATE
                 SET title        = EXCLUDED.title,
                     supply_type  = EXCLUDED.supply_type,
@@ -310,6 +317,7 @@ def upsert_announcement(
                     price_cap_yn = EXCLUDED.price_cap_yn,
                     dong_name    = EXCLUDED.dong_name,
                     complex_norm = EXCLUDED.complex_norm,
+                    property_type = EXCLUDED.property_type,
                     updated_at   = now()
             RETURNING id, (xmax = 0) AS is_insert
             """,
@@ -318,7 +326,7 @@ def upsert_announcement(
                 gu_name, bjd_code, apply_start_d, apply_end_d,
                 winner_d, contract_d,
                 source_url, Jsonb(summary_json), price_cap_yn,
-                dong_name, complex_norm, dedup_hash,
+                dong_name, complex_norm, dedup_hash, property_type,
             ),
         ).fetchone()
 

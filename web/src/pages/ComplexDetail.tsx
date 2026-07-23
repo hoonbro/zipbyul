@@ -17,7 +17,8 @@ const TREND_RAMP = ['#232B33', '#3D4A2A', '#5C7A28', '#79A32C', '#9BCB38', 'var(
 const trendColor = (i: number, n: number): string =>
   n <= 1 ? 'var(--color-lime)' : TREND_RAMP[Math.round((i / (n - 1)) * (TREND_RAMP.length - 1))]
 
-const BAND_ORDER = ['~20평', '20평대', '30평대', '40평대+']
+// 전용면적 ㎡ 밴드 (백엔드 AREA_BAND와 라벨·경계 일치)
+const BAND_ORDER = ['~60㎡', '60~85㎡', '85~135㎡', '135㎡~']
 
 const TRADE_COLOR: Record<string, string> = {
   SALE: 'var(--color-lime)',
@@ -221,10 +222,10 @@ export default function ComplexDetail() {
 
 function bandOf(areaM2: number | null): string | null {
   if (areaM2 == null) return null
-  if (areaM2 < 66) return '~20평'
-  if (areaM2 < 99) return '20평대'
-  if (areaM2 < 132) return '30평대'
-  return '40평대+'
+  if (areaM2 < 60) return '~60㎡'
+  if (areaM2 < 85) return '60~85㎡'
+  if (areaM2 < 135) return '85~135㎡'
+  return '135㎡~'
 }
 
 function priceLabel(t: RecentTransaction): string | null {

@@ -19,11 +19,12 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
 
     private static final String NORMALIZED_NAME =
             "regexp_replace(complex_name, '[[:space:]()0-9차]', '', 'g')";
+    // 전용면적 ㎡ 기준 밴드 (85㎡ = 국민주택규모 경계). 프론트 bandOf()와 라벨·경계 일치 필수.
     private static final String AREA_BAND = """
-            CASE WHEN area_m2 < 66 THEN '~20평'
-                 WHEN area_m2 < 99 THEN '20평대'
-                 WHEN area_m2 < 132 THEN '30평대'
-                 ELSE '40평대+' END""";
+            CASE WHEN area_m2 < 60  THEN '~60㎡'
+                 WHEN area_m2 < 85  THEN '60~85㎡'
+                 WHEN area_m2 < 135 THEN '85~135㎡'
+                 ELSE '135㎡~' END""";
 
     private final JdbcClient jdbcClient;
 
@@ -215,8 +216,8 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                 ) grouped
                 GROUP BY band
                 ORDER BY min(CASE band
-                    WHEN '~20평' THEN 1 WHEN '20평대' THEN 2
-                    WHEN '30평대' THEN 3 ELSE 4 END)
+                    WHEN '~60㎡' THEN 1 WHEN '60~85㎡' THEN 2
+                    WHEN '85~135㎡' THEN 3 ELSE 4 END)
                 """).formatted(AREA_BAND, NORMALIZED_NAME))
                 .param("gu", guName)
                 .param("norm", complexNorm)

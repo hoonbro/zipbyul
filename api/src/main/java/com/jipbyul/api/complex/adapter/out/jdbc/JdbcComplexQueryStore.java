@@ -92,13 +92,26 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
             return List.of();
         }
         String norms = "{" + complexNorms.stream().collect(Collectors.joining(",")) + "}";
+        // 단지 → 진행중 공고 뱃지. 공고 헤더 직접 매칭(complex_norm, V10)에 더해
+        // announcement_site 매칭(다단지, V48)을 union 해 대표 단지가 아닌 사이트에도 뱃지가 뜨게 한다.
         return jdbcClient.sql("""
                 SELECT DISTINCT ON (complex_norm, gu_name)
                        complex_norm, gu_name, id, title, supply_type, apply_start, apply_end
-                FROM housing_announcements
-                WHERE is_displayable
-                  AND complex_norm = ANY(:norms::varchar[])
-                  AND apply_end >= :today
+                FROM (
+                    SELECT complex_norm, gu_name, id, title, supply_type, apply_start, apply_end
+                    FROM housing_announcements
+                    WHERE is_displayable
+                      AND complex_norm = ANY(:norms::varchar[])
+                      AND apply_end >= :today
+                    UNION ALL
+                    SELECT s.complex_norm, s.gu_name, a.id, a.title, a.supply_type,
+                           a.apply_start, a.apply_end
+                    FROM announcement_site s
+                    JOIN housing_announcements a ON a.id = s.announcement_id
+                    WHERE a.is_displayable
+                      AND s.complex_norm = ANY(:norms::varchar[])
+                      AND a.apply_end >= :today
+                ) matches
                 ORDER BY complex_norm, gu_name, apply_end
                 """)
                 .param("norms", norms)
@@ -112,6 +125,31 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                                 rs.getString("supply_type"),
                                 rs.getObject("apply_start", LocalDate.class),
                                 rs.getObject("apply_end", LocalDate.class))))
+                .list();
+    }
+
+    /** 단지 상세의 진행중·예정 공고 목록 — announcement_site 매칭(V48), 마감 임박순. */
+    private List<ComplexSearchItem.ActiveAnnouncement> loadAnnouncements(
+            String guName, String complexNorm, LocalDate today) {
+        return jdbcClient.sql("""
+                SELECT a.id, a.title, a.supply_type, a.apply_start, a.apply_end
+                FROM announcement_site s
+                JOIN housing_announcements a ON a.id = s.announcement_id
+                WHERE s.gu_name = :gu AND s.complex_norm = :norm
+                  AND a.is_displayable
+                  AND (a.apply_end IS NULL OR a.apply_end >= :today)
+                GROUP BY a.id, a.title, a.supply_type, a.apply_start, a.apply_end
+                ORDER BY a.apply_end ASC NULLS LAST, a.id
+                """)
+                .param("gu", guName)
+                .param("norm", complexNorm)
+                .param("today", today)
+                .query((rs, rowNum) -> new ComplexSearchItem.ActiveAnnouncement(
+                        rs.getLong("id"),
+                        rs.getString("title"),
+                        rs.getString("supply_type"),
+                        rs.getObject("apply_start", LocalDate.class),
+                        rs.getObject("apply_end", LocalDate.class)))
                 .list();
     }
 
@@ -140,6 +178,7 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                 header.recentCount(),
                 saleTrend,
                 bandSummary,
+                loadAnnouncements(guName, complexNorm, today),
                 List.of()));
     }
 

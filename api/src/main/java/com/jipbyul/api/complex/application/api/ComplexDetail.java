@@ -13,6 +13,7 @@ public record ComplexDetail(
         long recentTransactionCount,
         List<TrendPoint> saleTrend,
         List<BandSummary> bandSummary,
+        List<ComplexSearchItem.ActiveAnnouncement> announcements,
         List<RecentTransactionsResponse.Item> recentTransactions) {
 
     public ComplexDetail withRecentTransactions(List<RecentTransactionsResponse.Item> items) {
@@ -26,6 +27,7 @@ public record ComplexDetail(
                 recentTransactionCount,
                 saleTrend,
                 bandSummary,
+                announcements,
                 items);
     }
 

@@ -94,6 +94,7 @@ export interface ComplexDetail {
   recentTransactionCount: number
   saleTrend: ComplexTrendPoint[]
   bandSummary: ComplexBandSummary[]
+  announcements: ComplexActiveAnnouncement[]
   recentTransactions: RecentTransaction[]
 }
 

@@ -13,6 +13,7 @@ from ..contract_enums import (
     require_contract_value,
 )
 from .announcement import _make_hash
+from .complex_registry import normalize_complex_name
 
 
 def classify_site_kind(offering_count: int, matched_named_entity: bool = False) -> str:
@@ -114,7 +115,11 @@ def replace_announcement_detail(
                 ),
             )
         for site in sites:
+            site_kind = site.get("site_kind", "COMPLEX")
             require_contract_value("site_kind", site.get("site_kind"), ANNOUNCEMENT_SITE_KINDS)
+            # 단지(COMPLEX) 사이트만 registry(housing_complex)와 (gu_name, complex_norm)로 결합한다.
+            # PROPERTY(매입임대 산재 물건)는 아파트 실거래 레지스트리와 무관하므로 결합하지 않는다.
+            complex_norm = normalize_complex_name(site.get("name")) if site_kind == "COMPLEX" else None
             site_hash = _make_hash(
                 ann_id,
                 site.get("source_site_ref"),
@@ -125,18 +130,19 @@ def replace_announcement_detail(
                 """
                 INSERT INTO announcement_site
                     (announcement_id, source_site_ref, site_kind, name, address,
-                     gu_name, dong_name, dedup_hash)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                     gu_name, dong_name, complex_norm, dedup_hash)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
                     ann_id,
                     site.get("source_site_ref"),
-                    site.get("site_kind", "COMPLEX"),
+                    site_kind,
                     site.get("name"),
                     site.get("address"),
                     site.get("gu_name"),
                     site.get("dong_name"),
+                    complex_norm,
                     site_hash,
                 ),
             ).fetchone()

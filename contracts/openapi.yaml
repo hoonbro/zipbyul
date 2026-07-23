@@ -321,6 +321,17 @@ components:
         recentTransactionCount: { type: integer, format: int64, description: 최근 6개월 거래 건수 (W6/M7 헤더) }
         saleTrend: { type: array, items: { $ref: '#/components/schemas/ComplexTrendPoint' } }
         bandSummary: { type: array, items: { $ref: '#/components/schemas/ComplexBandSummary' } }
+        announcements:
+          type: array
+          description: 이 단지의 진행중·예정 공고(announcement_site 매칭, 마감 임박순). 다단지 공고 포함
+          items:
+            type: object
+            properties:
+              id: { type: integer, format: int64 }
+              title: { type: string }
+              supplyType: { type: string, enum: [PRIVATE_SALE, UNRANKED, OFFICETEL, PUBLIC_SALE, HAPPY_HOUSE, NATIONAL_RENTAL, PURCHASE_RENTAL, JEONSE_RENTAL, YOUTH_SAFE_HOUSE, LONG_TERM_JEONSE] }
+              applyStart: { type: [string, 'null'], format: date }
+              applyEnd: { type: [string, 'null'], format: date }
         recentTransactions: { type: array, items: { $ref: '#/components/schemas/RecentTransactionItem' } }
 
     FeedHome:

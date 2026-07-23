@@ -118,6 +118,62 @@ class ComplexRegistryPostgresTest extends PostgresIntegrationTestSupport {
     }
 
     @Test
+    void detailListsInProgressAnnouncementsMatchedViaSite() {
+        jdbcClient.sql("""
+                INSERT INTO real_estate_transactions
+                    (source_code, bjd_code, gu_name, dong_name, complex_name, trade_type,
+                     price_manwon, contract_date, contract_month, dedup_hash)
+                VALUES ('MOLIT_APT_TRADE', '1168000000', '공고구', '공고동', '사이트 매칭 단지',
+                        'SALE', 100000, '2026-07-10', '2026-07', 'site-match-complex-tx')
+                ON CONFLICT (dedup_hash) DO NOTHING
+                """).update();
+        // 이 단지를 하나의 site로 갖는, 마감이 아직 안 지난 공고 + 이미 마감된 공고
+        long openId = insertAnnouncement("SITE-OPEN", "사이트 매칭 공고", LocalDate.of(2026, 8, 20));
+        long closedId = insertAnnouncement("SITE-CLOSED", "지난 공고", LocalDate.of(2026, 1, 5));
+        insertSite(openId, "사이트 매칭 단지", "사이트매칭단지");
+        insertSite(closedId, "사이트 매칭 단지", "사이트매칭단지");
+
+        var detail = new JdbcComplexQueryStore(jdbcClient)
+                .detail("공고구", "사이트매칭단지", LocalDate.of(2026, 7, 23), 12, 6)
+                .orElseThrow();
+
+        assertThat(detail.announcements()).extracting(a -> a.id()).containsExactly(openId);
+    }
+
+    private long insertAnnouncement(String ref, String title, LocalDate applyEnd) {
+        return jdbcClient.sql("""
+                INSERT INTO housing_announcements
+                    (source_code, source_ref_id, pblanc_no, title, supply_type, gu_name,
+                     apply_start, apply_end, is_displayable, summary_json, dedup_hash,
+                     presentation_type)
+                VALUES ('LH_NOTICE', :ref, :ref, :title, 'HAPPY_HOUSE', '공고구',
+                        :start, :end, true, '{}', :ref, 'COMPLEX_RENTAL')
+                ON CONFLICT (dedup_hash) DO UPDATE SET apply_end = excluded.apply_end
+                RETURNING id
+                """)
+                .param("ref", ref)
+                .param("title", title)
+                .param("start", applyEnd.minusDays(7))
+                .param("end", applyEnd)
+                .query(Long.class)
+                .single();
+    }
+
+    private void insertSite(long announcementId, String name, String complexNorm) {
+        jdbcClient.sql("""
+                INSERT INTO announcement_site
+                    (announcement_id, site_kind, name, gu_name, complex_norm, dedup_hash)
+                VALUES (:aid, 'COMPLEX', :name, '공고구', :norm, :hash)
+                ON CONFLICT (dedup_hash) DO NOTHING
+                """)
+                .param("aid", announcementId)
+                .param("name", name)
+                .param("norm", complexNorm)
+                .param("hash", "site-" + announcementId)
+                .update();
+    }
+
+    @Test
     void normalizedEmptyTermDoesNotMatchEveryRegistryRow() {
         jdbcClient.sql("""
                 INSERT INTO housing_complex

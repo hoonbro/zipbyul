@@ -1,16 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Building2, ChevronLeft, Star } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, XAxis, YAxis } from 'recharts'
-import { ErrorState, FilterChip, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
-import { TRADE_TYPE_LABELS } from '../lib/constants'
+import { DdayBadge, ErrorState, FilterChip, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
+import { SUPPLY_TYPE_LABELS, TRADE_TYPE_LABELS } from '../lib/constants'
 import {
   useAddWatchComplex,
   useComplexDetail,
   useRemoveWatchComplex,
   useWatchComplexes,
 } from '../lib/hooks'
-import type { ComplexBandSummary, RecentTransaction } from '../lib/types'
+import type { ComplexActiveAnnouncement, ComplexBandSummary, RecentTransaction } from '../lib/types'
+
+function ddayOf(iso: string | null): number | null {
+  if (!iso) return null
+  const [y, m, d] = iso.split('-').map(Number)
+  const today = new Date()
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((new Date(y, m - 1, d).getTime() - t0.getTime()) / 86400000)
+}
 
 // 추이 막대 과거→현재 그라데이션 (W6): 최근값일수록 라임에 가깝게.
 const TREND_RAMP = ['#232B33', '#3D4A2A', '#5C7A28', '#79A32C', '#9BCB38', 'var(--color-lime)']
@@ -135,6 +143,8 @@ export default function ComplexDetail() {
         <WatchToggle guName={data.guName} complexNorm={data.complexNorm} displayName={data.displayName} />
       </header>
 
+      {data.announcements.length > 0 && <ComplexAnnouncements items={data.announcements} />}
+
       {bands.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {bands.map((b) => (
@@ -238,6 +248,40 @@ function priceLabel(t: RecentTransaction): string | null {
 
 function isNew(t: RecentTransaction): boolean {
   return Date.now() - new Date(t.firstSeenAt).getTime() < 48 * 3600_000
+}
+
+/** 이 단지에 매칭된 진행중·예정 공고 (다단지 공고 포함, 마감 임박순). */
+function ComplexAnnouncements({ items }: { items: ComplexActiveAnnouncement[] }) {
+  return (
+    <section>
+      <h2 className="mb-2.5 text-sm font-bold text-muted">이 단지 진행중 공고</h2>
+      <ul className="flex flex-col gap-2">
+        {items.map((a) => {
+          const d = ddayOf(a.applyEnd)
+          const upcoming = ddayOf(a.applyStart) != null && ddayOf(a.applyStart)! > 0
+          return (
+            <li key={a.id}>
+              <Link
+                to={`/announcements/${a.id}`}
+                className="flex items-center gap-3 rounded-card border border-line-card bg-surface px-4 py-3 transition hover:bg-surface-2"
+              >
+                <TagBadge color="var(--color-lime)" className="shrink-0">
+                  {SUPPLY_TYPE_LABELS[a.supplyType] ?? a.supplyType}
+                </TagBadge>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{a.title}</span>
+                {upcoming ? (
+                  <TagBadge color="var(--color-muted)" className="shrink-0">접수 예정</TagBadge>
+                ) : d != null && d >= 0 ? (
+                  <DdayBadge d={d} className="shrink-0" />
+                ) : null}
+                <span className="shrink-0 text-faint">›</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
 }
 
 function metricLabel(ratio: number | null): string {

@@ -114,6 +114,64 @@ def test_lh_child_failure_preserves_existing_detail(
     assert actual == expected
 
 
+def test_replace_detail_binds_complex_norm_for_complex_sites_only(
+    monkeypatch, postgres_get_conn
+):
+    """COMPLEX 사이트는 registry 규칙으로 complex_norm이 채워지고, PROPERTY는 null이다."""
+    from jipbyul_collector.normalize import announcement_detail
+
+    monkeypatch.setattr(announcement_detail, "get_conn", postgres_get_conn)
+    source_ref_id = "PAN-COMPLEX-LINK"
+    with postgres_get_conn() as conn:
+        conn.execute(
+            "DELETE FROM housing_announcements WHERE source_ref_id = %s", (source_ref_id,)
+        )
+        conn.execute(
+            """
+            INSERT INTO housing_announcements
+                (source_code, source_ref_id, pblanc_no, title, supply_type,
+                 gu_name, summary_json, dedup_hash, presentation_type)
+            VALUES ('LH_NOTICE', %s, %s, '결합 검증', 'PURCHASE_RENTAL',
+                    '마포구', '{}', %s, 'SCATTERED_RENTAL')
+            """,
+            (source_ref_id, source_ref_id, _make_hash("LH_NOTICE", source_ref_id)),
+        )
+
+    announcement_detail.replace_announcement_detail(
+        "LH_NOTICE",
+        source_ref_id,
+        presentation_type="SCATTERED_RENTAL",
+        recruitment_type="NEW",
+        target_groups=[],
+        published_date=None,
+        notice_status="공고중",
+        regions=[],
+        schedules=[],
+        sites=[
+            {"site_kind": "COMPLEX", "name": "마포 래미안 2차", "gu_name": "마포구"},
+            {"site_kind": "PROPERTY", "name": "마포 다가구 매입 3호", "gu_name": "마포구"},
+        ],
+        attachments=[],
+    )
+
+    with postgres_get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT s.site_kind, s.complex_norm
+            FROM announcement_site s
+            JOIN housing_announcements a ON a.id = s.announcement_id
+            WHERE a.source_ref_id = %s
+            ORDER BY s.site_kind
+            """,
+            (source_ref_id,),
+        ).fetchall()
+
+    by_kind = {r["site_kind"]: r["complex_norm"] for r in rows}
+    # '마포 래미안 2차' → 공백·숫자·'차' 제거 → '마포래미안'
+    assert by_kind["COMPLEX"] == "마포래미안"
+    assert by_kind["PROPERTY"] is None
+
+
 def test_molit_partial_scope_is_not_reported_as_success(monkeypatch, postgres_get_conn):
     """일부 scope 실패는 job과 source health 모두 PARTIAL로 기록한다."""
     with postgres_get_conn() as conn:

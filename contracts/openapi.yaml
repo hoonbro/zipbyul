@@ -317,6 +317,7 @@ components:
         guName: { type: string }
         dongName: { type: [string, 'null'] }
         buildYear: { type: [integer, 'null'] }
+        householdCount: { type: [integer, 'null'], description: 총 세대수 (K-apt, W6/M7 헤더) }
         recentTransactionCount: { type: integer, format: int64, description: 최근 6개월 거래 건수 (W6/M7 헤더) }
         saleTrend: { type: array, items: { $ref: '#/components/schemas/ComplexTrendPoint' } }
         bandSummary: { type: array, items: { $ref: '#/components/schemas/ComplexBandSummary' } }

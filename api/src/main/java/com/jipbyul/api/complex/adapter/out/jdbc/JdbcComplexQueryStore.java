@@ -135,6 +135,7 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                 guName,
                 header.dongName(),
                 header.buildYear(),
+                header.householdCount(),
                 header.recentCount(),
                 saleTrend,
                 bandSummary,
@@ -143,8 +144,15 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
 
     private Header loadHeader(String guName, String complexNorm, LocalDate recentSince) {
         return jdbcClient.sql(("""
-                SELECT max(complex_name) AS display_name, max(dong_name) AS dong_name,
-                       max(build_year) AS build_year, count(*) AS total_count,
+                SELECT (array_agg(complex_name ORDER BY contract_date DESC, id DESC))[1]
+                           AS display_name,
+                       (array_agg(dong_name ORDER BY contract_date DESC, id DESC)
+                           FILTER (WHERE dong_name IS NOT NULL))[1] AS dong_name,
+                       (array_agg(build_year ORDER BY contract_date DESC, id DESC)
+                           FILTER (WHERE build_year IS NOT NULL))[1] AS build_year,
+                       (SELECT household_count FROM housing_complex hc
+                        WHERE hc.gu_name = :gu AND hc.complex_norm = :norm) AS household_count,
+                       count(*) AS total_count,
                        count(*) FILTER (WHERE contract_date >= :recentSince) AS recent_count
                 FROM real_estate_transactions
                 WHERE cancelled = false AND gu_name = :gu AND %s = :norm
@@ -156,6 +164,7 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                         rs.getString("display_name"),
                         rs.getString("dong_name"),
                         (Integer) rs.getObject("build_year"),
+                        (Integer) rs.getObject("household_count"),
                         rs.getLong("total_count"),
                         rs.getLong("recent_count")))
                 .single();
@@ -249,6 +258,7 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
             String displayName,
             String dongName,
             Integer buildYear,
+            Integer householdCount,
             long count,
             long recentCount) {}
 }

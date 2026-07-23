@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Building2, ChevronLeft, Star } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import { ErrorState, FilterChip, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
 import { TRADE_TYPE_LABELS } from '../lib/constants'
 import {
@@ -10,7 +10,12 @@ import {
   useRemoveWatchComplex,
   useWatchComplexes,
 } from '../lib/hooks'
-import type { RecentTransaction } from '../lib/types'
+import type { ComplexBandSummary, RecentTransaction } from '../lib/types'
+
+// 추이 막대 과거→현재 그라데이션 (W6): 최근값일수록 라임에 가깝게.
+const TREND_RAMP = ['#232B33', '#3D4A2A', '#5C7A28', '#79A32C', '#9BCB38', 'var(--color-lime)']
+const trendColor = (i: number, n: number): string =>
+  n <= 1 ? 'var(--color-lime)' : TREND_RAMP[Math.round((i / (n - 1)) * (TREND_RAMP.length - 1))]
 
 const BAND_ORDER = ['~20평', '20평대', '30평대', '40평대+']
 
@@ -105,7 +110,6 @@ export default function ComplexDetail() {
     return <ErrorState icon={<Building2 />} title="단지 정보를 불러오지 못했어요" onRetry={() => refetch()} />
   }
 
-  const summary = data.bandSummary.find((b) => b.areaBand === activeBand)
   const trend = data.saleTrend.filter((p) => p.areaBand === activeBand)
   const recent = activeBand
     ? data.recentTransactions.filter((t) => bandOf(t.areaM2) === activeBand)
@@ -123,6 +127,7 @@ export default function ComplexDetail() {
           <p className="mt-1 text-[13px] text-muted">
             {[data.guName, data.dongName].filter(Boolean).join(' ')}
             {data.buildYear != null && ` · ${data.buildYear}년 준공`}
+            {data.householdCount != null && ` · ${data.householdCount.toLocaleString()}세대`}
             {` · 최근 6개월 거래 ${data.recentTransactionCount}건`}
           </p>
         </div>
@@ -140,16 +145,16 @@ export default function ComplexDetail() {
       )}
 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
-        {/* 평형대 요약 */}
-        <section className="grid grid-cols-2 gap-2.5">
-          <SummaryCard k="최근 매매 중위" v={formatEok(summary?.saleMedianManwon ?? null)} cls="text-lime" />
-          <SummaryCard k="최근 전세 중위" v={formatEok(summary?.jeonseMedianManwon ?? null)} cls="text-chart-2" />
-          <SummaryCard
-            k="전세가율"
-            v={summary?.jeonseRatio != null ? `${(summary.jeonseRatio * 100).toFixed(0)}%` : '—'}
-            cls="text-warn"
-          />
-          <SummaryCard k="갭 (매매−전세)" v={formatEok(summary?.gapManwon ?? null)} cls="text-ink" />
+        {/* 평형대 요약 — 전 평형대 병렬 카드 + 표본 수 (활성 밴드 강조) */}
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-sm font-bold text-muted">평형대 요약</h2>
+          {bands.map((b) => {
+            const s = data.bandSummary.find((x) => x.areaBand === b)
+            return <BandSummaryCard key={b} band={b} summary={s} active={b === activeBand} onSelect={() => setBand(b)} />
+          })}
+          <p className="text-[11px] leading-relaxed text-faint">
+            중위값은 최근 6개월 신고 기준. 표본 3건 미만 평형대는 표시하지 않습니다.
+          </p>
         </section>
 
         {/* 매매 월별 중위가 추이 (막대) */}
@@ -161,9 +166,9 @@ export default function ComplexDetail() {
           {trend.length === 0 ? (
             <p className="py-8 text-center text-xs text-faint">표시할 매매 거래가 없어요</p>
           ) : (
-            <div className="h-48">
+            <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={trend} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
+                <BarChart data={trend} margin={{ top: 20, right: 8, bottom: 0, left: -8 }}>
                   <XAxis
                     dataKey="month"
                     tick={{ fontSize: 10, fill: 'var(--color-muted)' }}
@@ -177,26 +182,23 @@ export default function ComplexDetail() {
                     tickFormatter={(v: number) => `${(v / 10000).toFixed(0)}억`}
                     width={36}
                   />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                    contentStyle={{
-                      background: 'var(--color-float)',
-                      border: '1px solid rgba(255,255,255,0.12)',
-                      borderRadius: 10,
-                      fontSize: 12,
-                    }}
-                    labelStyle={{ color: 'var(--color-muted)' }}
-                    formatter={(value) => [formatEok(Number(value)), '중위가']}
-                  />
                   <Bar dataKey="medianManwon" radius={[4, 4, 0, 0]}>
                     {trend.map((p, i) => (
-                      <Cell key={p.month} fill={i === trend.length - 1 ? 'var(--color-lime)' : 'var(--color-track)'} />
+                      <Cell key={p.month} fill={trendColor(i, trend.length)} />
                     ))}
+                    <LabelList
+                      dataKey="medianManwon"
+                      position="top"
+                      offset={6}
+                      formatter={(v) => (Number(v) / 10000).toFixed(1)}
+                      style={{ fontSize: 10, fontFamily: 'var(--font-mono)', fill: 'var(--color-faint)' }}
+                    />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
+          <p className="mt-2 text-[11px] text-faint">단위: 억원 · 월별 중위가 · 표본 적은 달은 직전 값 유지</p>
         </section>
       </div>
 
@@ -237,31 +239,96 @@ function isNew(t: RecentTransaction): boolean {
   return Date.now() - new Date(t.firstSeenAt).getTime() < 48 * 3600_000
 }
 
-function SummaryCard({ k, v, cls }: { k: string; v: string; cls: string }) {
+function metricLabel(ratio: number | null): string {
+  return ratio != null ? `${(ratio * 100).toFixed(0)}%` : '—'
+}
+
+/** W6 평형대 요약 카드 — 밴드별 매매·전세 중위 + 전세가율·갭 + 표본 수. 탭과 동기(활성 강조). */
+function BandSummaryCard({
+  band,
+  summary,
+  active,
+  onSelect,
+}: {
+  band: string
+  summary: ComplexBandSummary | undefined
+  active: boolean
+  onSelect: () => void
+}) {
+  const metrics = [
+    { k: '매매 중위', v: formatEok(summary?.saleMedianManwon ?? null), cls: 'text-lime' },
+    { k: '전세 중위', v: formatEok(summary?.jeonseMedianManwon ?? null), cls: 'text-chart-2' },
+    { k: '전세가율', v: metricLabel(summary?.jeonseRatio ?? null), cls: 'text-warn' },
+    { k: '갭', v: formatEok(summary?.gapManwon ?? null), cls: 'text-ink' },
+  ]
   return (
-    <div className="rounded-card border border-line-card bg-surface px-4 py-3">
-      <p className="text-[10px] font-bold text-faint">{k}</p>
-      <p className={cx('mt-1 font-mono text-base font-bold', cls)}>{v}</p>
-    </div>
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cx(
+        'rounded-card border px-4 py-3.5 text-left transition',
+        active ? 'border-lime/35 bg-surface' : 'border-line-card bg-surface hover:bg-surface-2',
+      )}
+    >
+      <div className="mb-2.5 flex items-center justify-between">
+        <span className="text-sm font-extrabold text-ink">{band}</span>
+        {summary && (
+          <span className="font-mono text-[10px] text-faint">
+            매매 {summary.saleCount}건 · 전세 {summary.jeonseCount}건
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {metrics.map((m) => (
+          <div key={m.k} className="rounded-inner bg-white/4 px-3 py-2">
+            <p className="text-[10px] font-bold text-faint">{m.k}</p>
+            <p className={cx('mt-0.5 font-mono text-[15px] font-bold', m.cls)}>{m.v}</p>
+          </div>
+        ))}
+      </div>
+    </button>
   )
 }
+
+const contractMd = (iso: string | null): string =>
+  iso ? `${iso.slice(5).replace('-', '/')} 계약` : ''
 
 function RecentRow({ t }: { t: RecentTransaction }) {
   const price = priceLabel(t)
   return (
-    <li className="flex items-center gap-3 rounded-card border border-line-card bg-surface px-4 py-3">
-      <TagBadge color={TRADE_COLOR[t.tradeType] ?? 'var(--color-muted)'} className="shrink-0">
-        {TRADE_TYPE_LABELS[t.tradeType] ?? t.tradeType}
-      </TagBadge>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-faint">
-          {t.contractDate ?? ''}
-          {t.areaM2 != null && ` · ${t.areaM2}㎡`}
-          {t.floor != null && ` · ${t.floor}층`}
-        </p>
+    <li
+      className={cx(
+        'rounded-card border bg-surface px-4 py-3',
+        isNew(t) ? 'border-lime/30' : 'border-line-card',
+      )}
+    >
+      {/* 앱: 배지 + 메타 라인 + 가격 */}
+      <div className="flex items-center gap-3 lg:hidden">
+        <TagBadge color={TRADE_COLOR[t.tradeType] ?? 'var(--color-muted)'} className="shrink-0">
+          {TRADE_TYPE_LABELS[t.tradeType] ?? t.tradeType}
+        </TagBadge>
+        <span className="min-w-0 flex-1 truncate text-xs text-faint">
+          {[t.areaM2 != null ? `${t.areaM2}㎡` : null, t.floor != null ? `${t.floor}층` : null, contractMd(t.contractDate)]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        {isNew(t) && <TagBadge color="var(--color-lime)">NEW</TagBadge>}
+        {price && <span className="shrink-0 font-mono text-sm font-extrabold text-ink">{price}</span>}
       </div>
-      {isNew(t) && <TagBadge color="var(--color-lime)">NEW</TagBadge>}
-      {price && <span className="shrink-0 font-mono text-sm font-extrabold text-ink">{price}</span>}
+
+      {/* 웹: 컬럼 정렬 그리드 (유형 | 전용 | 층 | 가격 | 계약일) */}
+      <div className="hidden items-center gap-3 lg:grid lg:grid-cols-[92px_1fr_64px_minmax(96px,auto)_92px]">
+        <span className="flex items-center gap-2">
+          <TagBadge color={TRADE_COLOR[t.tradeType] ?? 'var(--color-muted)'}>
+            {TRADE_TYPE_LABELS[t.tradeType] ?? t.tradeType}
+          </TagBadge>
+          {isNew(t) && <TagBadge color="var(--color-lime)">NEW</TagBadge>}
+        </span>
+        <span className="text-right font-mono text-xs text-muted">{t.areaM2 != null ? `${t.areaM2}㎡` : '—'}</span>
+        <span className="text-right font-mono text-xs text-muted">{t.floor != null ? `${t.floor}층` : '—'}</span>
+        <span className="text-right font-mono text-sm font-extrabold text-ink">{price ?? '—'}</span>
+        <span className="text-right font-mono text-[11px] text-faint">{contractMd(t.contractDate)}</span>
+      </div>
     </li>
   )
 }

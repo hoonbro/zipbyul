@@ -6,10 +6,21 @@ import { apiFetch } from '../lib/api'
 import type { NotificationLogItem } from '../lib/types'
 
 const CHANNEL_LABEL: Record<string, string> = { PUSH: '푸시', IN_APP: '앱내', DIGEST: '요약' }
-const TONE_BY_CHANNEL: Record<string, string> = {
-  PUSH: 'var(--color-warn)',
-  IN_APP: 'var(--color-lime)',
-  DIGEST: 'var(--color-chart-2)',
+
+/** 알림을 전송 채널이 아니라 사용자 관점 유형(무슨 일인지)으로 분류. refType·link 기반. */
+function notificationKind(n: NotificationLogItem): { label: string; color: string } {
+  if (n.channel === 'DIGEST') return { label: '하루 요약', color: 'var(--color-muted)' }
+  const link = n.link ?? ''
+  if (n.refType === 'ANNOUNCEMENT' || link.startsWith('/announcements')) {
+    return { label: '공고', color: 'var(--color-warn)' }
+  }
+  if (n.refType === 'TRANSACTION' || link.startsWith('/transactions')) {
+    return { label: '새 실거래', color: 'var(--color-lime)' }
+  }
+  if (link.startsWith('/market-outlook') || link.startsWith('/calendar')) {
+    return { label: '정책·금리', color: 'var(--color-chart-2)' }
+  }
+  return { label: CHANNEL_LABEL[n.channel] ?? '알림', color: 'var(--color-muted)' }
 }
 
 function relativeTime(iso: string): string {
@@ -109,36 +120,40 @@ export function NotificationInbox({ embedded = false }: NotificationInboxProps) 
         <section key={label} className="flex flex-col gap-2.5">
           <p className="text-[11px] font-bold text-faint">{label}</p>
           <ul className="flex flex-col gap-2">
-            {items?.map((n) => (
-              <li
-                key={`${n.source ?? 'LEGACY'}:${n.id}`}
-                className={`${embedded ? 'rounded-inner' : 'rounded-card'} border bg-surface px-3.5 py-3 ${n.link ? 'cursor-pointer' : ''}`}
-                style={{ borderColor: n.status === 'FAILED' ? 'rgba(248,113,113,.25)' : 'rgba(255,255,255,.07)' }}
-                onClick={() => openNotification(n)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') openNotification(n)
-                }}
-                role={n.link ? 'link' : undefined}
-                tabIndex={n.link ? 0 : undefined}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span
-                    className="truncate text-[11px] font-extrabold"
-                    style={{ color: TONE_BY_CHANNEL[n.channel] ?? 'var(--color-muted)' }}
-                  >
-                    {n.title ?? CHANNEL_LABEL[n.channel] ?? '알림'}
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] text-faint">{relativeTime(n.sentAt)}</span>
-                </div>
-                {n.body && <p className="mt-1 line-clamp-2 text-[13px] font-bold leading-snug text-ink">{n.body}</p>}
-                <div className="mt-2 flex items-center gap-1.5">
-                  <TagBadge color={TONE_BY_CHANNEL[n.channel] ?? 'var(--color-muted)'}>
-                    {CHANNEL_LABEL[n.channel] ?? n.channel}
-                  </TagBadge>
-                  {n.status === 'FAILED' && <TagBadge color="var(--color-down)">발송실패</TagBadge>}
-                </div>
-              </li>
-            ))}
+            {items?.map((n) => {
+              const kind = notificationKind(n)
+              const read = n.readState === 'READ'
+              return (
+                <li
+                  key={`${n.source ?? 'LEGACY'}:${n.id}`}
+                  className={`${embedded ? 'rounded-inner' : 'rounded-card'} border bg-surface px-3.5 py-3 ${n.link ? 'cursor-pointer' : ''} ${read ? 'opacity-65' : ''}`}
+                  style={{ borderColor: n.status === 'FAILED' ? 'rgba(248,113,113,.25)' : 'rgba(255,255,255,.07)' }}
+                  onClick={() => openNotification(n)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') openNotification(n)
+                  }}
+                  role={n.link ? 'link' : undefined}
+                  tabIndex={n.link ? 0 : undefined}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold" style={{ color: kind.color }}>
+                      {!read && n.source === 'V2' && (
+                        <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: kind.color }} />
+                      )}
+                      <span className="truncate">{kind.label}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-faint">{relativeTime(n.sentAt)}</span>
+                  </div>
+                  {(n.title ?? n.body) && (
+                    <p className="mt-1 line-clamp-2 text-[13px] font-bold leading-snug text-ink">{n.title ?? n.body}</p>
+                  )}
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <TagBadge color="var(--color-muted)">{CHANNEL_LABEL[n.channel] ?? n.channel}</TagBadge>
+                    {n.status === 'FAILED' && <TagBadge color="var(--color-down)">발송실패</TagBadge>}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}

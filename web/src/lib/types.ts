@@ -90,6 +90,7 @@ export interface ComplexDetail {
   guName: string
   dongName: string | null
   buildYear: number | null
+  householdCount: number | null
   recentTransactionCount: number
   saleTrend: ComplexTrendPoint[]
   bandSummary: ComplexBandSummary[]

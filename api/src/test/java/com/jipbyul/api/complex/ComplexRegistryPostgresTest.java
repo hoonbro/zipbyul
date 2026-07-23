@@ -67,6 +67,57 @@ class ComplexRegistryPostgresTest extends PostgresIntegrationTestSupport {
     }
 
     @Test
+    void detailUsesLatestTransactionBuildYearInsteadOfMaximumYear() {
+        jdbcClient.sql("""
+                DELETE FROM real_estate_transactions
+                WHERE gu_name = '검색구' AND complex_name LIKE '준공연도 검증%'
+                """).update();
+        jdbcClient.sql("""
+                INSERT INTO real_estate_transactions
+                    (source_code, bjd_code, gu_name, dong_name, complex_name, trade_type,
+                     price_manwon, build_year, contract_date, contract_month, dedup_hash)
+                VALUES
+                    ('MOLIT_APT_TRADE', '1168000000', '검색구', '이전동', '준공연도 검증 1차',
+                     'SALE', 100000, 2001, '2026-06-01', '2026-06', 'complex-build-year-old'),
+                    ('MOLIT_APT_TRADE', '1168000000', '검색구', '최근동', '준공연도 검증 2차',
+                     'SALE', 110000, 1988, '2026-07-20', '2026-07', 'complex-build-year-latest')
+                """).update();
+
+        var detail = new JdbcComplexQueryStore(jdbcClient)
+                .detail("검색구", "준공연도검증", LocalDate.of(2026, 7, 23), 12, 6)
+                .orElseThrow();
+
+        assertThat(detail.buildYear()).isEqualTo(1988);
+        assertThat(detail.dongName()).isEqualTo("최근동");
+    }
+
+    @Test
+    void detailExposesHouseholdCountFromRegistry() {
+        jdbcClient.sql("""
+                INSERT INTO real_estate_transactions
+                    (source_code, bjd_code, gu_name, dong_name, complex_name, trade_type,
+                     price_manwon, contract_date, contract_month, dedup_hash)
+                VALUES ('MOLIT_APT_TRADE', '1168000000', '세대구', '세대동', '세대수 검증 단지',
+                        'SALE', 100000, '2026-07-01', '2026-07', 'complex-household-tx')
+                ON CONFLICT (dedup_hash) DO NOTHING
+                """).update();
+        jdbcClient.sql("""
+                INSERT INTO housing_complex
+                    (gu_name, complex_norm, display_name, transaction_count, source_count,
+                     household_count)
+                VALUES ('세대구', '세대수검증단지', '세대수 검증 단지', 1, 1, 3885)
+                ON CONFLICT (gu_name, complex_norm)
+                DO UPDATE SET household_count = excluded.household_count
+                """).update();
+
+        var detail = new JdbcComplexQueryStore(jdbcClient)
+                .detail("세대구", "세대수검증단지", LocalDate.of(2026, 7, 23), 12, 6)
+                .orElseThrow();
+
+        assertThat(detail.householdCount()).isEqualTo(3885);
+    }
+
+    @Test
     void normalizedEmptyTermDoesNotMatchEveryRegistryRow() {
         jdbcClient.sql("""
                 INSERT INTO housing_complex

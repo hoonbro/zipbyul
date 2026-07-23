@@ -52,6 +52,31 @@ function wonRange(min: number | null, max: number | null): string | null {
   return formatWon((min ?? max)!)
 }
 
+/** 공고 일정을 기기 캘린더용 ICS(전일 이벤트)로 만들어 다운로드. 백엔드 없이 클라이언트에서 생성. */
+function downloadSchedule(title: string, id: number, items: { label: string; date: string | null }[]) {
+  const dated = items.filter((i) => i.date)
+  if (dated.length === 0) return
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
+  const events = dated.map((it) => {
+    const ymd = it.date!.replace(/-/g, '')
+    return [
+      'BEGIN:VEVENT',
+      `UID:zipbyul-${id}-${it.label}@zipbyul`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd}`,
+      `SUMMARY:[집별] ${title} · ${it.label}`,
+      'END:VEVENT',
+    ].join('\r\n')
+  })
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//zipbyul//KO', ...events, 'END:VCALENDAR'].join('\r\n')
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zipbyul-${id}.ics`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 /** W3 「주택형 59·84」 — 오퍼링 주택형의 전용면적 숫자 부분을 중복 없이 요약. */
 function houseTypeSummary(sites: AnnouncementSite[]): string | null {
   const names = sites.flatMap((s) => s.offerings.map((o) => o.houseType)).filter((t): t is string => !!t)
@@ -219,6 +244,47 @@ function ScheduleTimeline({
   )
 }
 
+/** W3 웹 가로 스텝 타임라인 — 공고→접수시작→마감→발표→계약. 완료 lime·임박 warn·예정 track. */
+function HorizontalTimeline({ items }: { items: { label: string; date: string | null }[] }) {
+  const visible = items.filter((i) => i.date)
+  if (visible.length === 0) return null
+  const activeIdx = visible.findIndex((i) => (ddayOf(i.date) ?? -1) >= 0)
+  return (
+    <ol className="flex items-start">
+      {visible.map((it, i) => {
+        const d = ddayOf(it.date)!
+        const done = d < 0
+        const active = i === activeIdx
+        const reached = done || active
+        return (
+          <li key={it.label} className="flex flex-1 flex-col gap-2">
+            <div className="flex items-center">
+              {i > 0 && (
+                <span className={cx('h-0.5 flex-1', reached ? 'bg-lime' : 'bg-track')} />
+              )}
+              <span
+                className={cx(
+                  'h-3 w-3 shrink-0 rounded-full',
+                  done ? 'bg-lime' : active ? 'bg-warn ring-4 ring-warn/20' : 'bg-track',
+                )}
+              />
+              {i < visible.length - 1 && (
+                <span className={cx('h-0.5 flex-1', done ? 'bg-lime' : 'bg-track')} />
+              )}
+            </div>
+            <div>
+              <p className={cx('text-[11px]', active ? 'font-bold text-warn' : 'text-muted')}>{it.label}</p>
+              <p className={cx('font-mono text-[13px] font-bold', active ? 'text-warn' : done ? 'text-ink-2' : 'text-muted')}>
+                {md(it.date)}
+              </p>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 export default function AnnouncementDetail() {
   const { id } = useParams()
   const { data, isLoading, isError } = useAnnouncement(Number(id))
@@ -253,6 +319,8 @@ export default function AnnouncementDetail() {
     { label: '당첨자 발표', date: data.winnerAnnounceDate },
     { label: '계약', date: data.contractDate },
   ]
+  // 가로 타임라인은 공고일(published)까지 앞에 붙여 5스텝으로 (세로 요약은 접수~계약만).
+  const fullSchedule = [{ label: '공고', date: data.publishedDate }, ...schedule]
   const next = nextSchedule(schedule)
   const sites = data.sites ?? []
   const houseTypes = houseTypeSummary(sites)
@@ -335,47 +403,58 @@ export default function AnnouncementDetail() {
         </section>
       )}
 
-      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-5">
-          {sites.length > 0 && <SiteSection sites={sites} />}
-          {data.summary && Object.keys(data.summary).length > 0 && (
-            <dl className="rounded-card border border-line-card bg-surface px-4">
-              {Object.entries(data.summary).map(([k, v], i, arr) => (
-                <div
-                  key={k}
-                  className={cx(
-                    'flex items-center justify-between gap-4 py-3',
-                    i < arr.length - 1 && 'border-b border-line',
-                  )}
-                >
-                  <dt className="shrink-0 text-[13px] text-muted">{k}</dt>
-                  <dd className="text-right text-sm font-bold text-ink">{String(v)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+      {/* 일정 — 웹은 가로 스텝, 앱은 세로 타임라인 */}
+      <section className="rounded-card border border-line-card bg-surface p-4">
+        <h2 className="mb-4 text-base font-extrabold">일정</h2>
+        <div className="hidden lg:block">
+          <HorizontalTimeline items={fullSchedule} />
         </div>
-
-        {/* 일정 타임라인 */}
-        <section className="rounded-card border border-line-card bg-surface p-4">
-          <h2 className="mb-3 text-base font-extrabold">일정</h2>
+        <div className="lg:hidden">
           <ScheduleTimeline items={schedule} />
-          {data.pblancNo && (
-            <p className="border-t border-line pt-3 font-mono text-[11px] text-faint">공고번호 {data.pblancNo}</p>
-          )}
-        </section>
-      </div>
+        </div>
+        {data.pblancNo && (
+          <p className="mt-3 border-t border-line pt-3 font-mono text-[11px] text-faint">공고번호 {data.pblancNo}</p>
+        )}
+      </section>
 
-      <div className="flex gap-2">
-        <Button size="cta" className="flex-1" onClick={() => navigate('/settings')}>
+      {sites.length > 0 && <SiteSection sites={sites} />}
+
+      {data.summary && Object.keys(data.summary).length > 0 && (
+        <dl className="rounded-card border border-line-card bg-surface px-4">
+          {Object.entries(data.summary).map(([k, v], i, arr) => (
+            <div
+              key={k}
+              className={cx(
+                'flex items-center justify-between gap-4 py-3',
+                i < arr.length - 1 && 'border-b border-line',
+              )}
+            >
+              <dt className="shrink-0 text-[13px] text-muted">{k}</dt>
+              <dd className="text-right text-sm font-bold text-ink">{String(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Button size="cta" className="min-w-[140px] flex-1" onClick={() => navigate('/settings')}>
           마감 알림 켜기
         </Button>
+        {fullSchedule.some((i) => i.date) && (
+          <button
+            type="button"
+            onClick={() => downloadSchedule(data.title ?? '공고', data.id, fullSchedule)}
+            className="flex h-[52px] min-w-[140px] flex-1 items-center justify-center gap-1.5 rounded-[14px] border border-line-input bg-surface-2 text-[15px] font-extrabold text-ink transition hover:bg-surface-3"
+          >
+            캘린더에 추가
+          </button>
+        )}
         {data.sourceUrl && (
           <a
             href={data.sourceUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] border border-line-input bg-surface-2 text-[15px] font-extrabold text-ink transition hover:bg-surface-3"
+            className="flex h-[52px] min-w-[140px] flex-1 items-center justify-center gap-1.5 rounded-[14px] border border-line-input bg-surface-2 text-[15px] font-extrabold text-ink transition hover:bg-surface-3"
           >
             원문 보기 ↗
           </a>

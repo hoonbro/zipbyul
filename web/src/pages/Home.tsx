@@ -4,8 +4,9 @@ import { Plus, RadioTower, WifiOff } from 'lucide-react'
 import { ComplexSearch } from '../components/ComplexSearch'
 import { SUPPLY_TYPE_LABELS, TRADE_TYPE_LABELS } from '../lib/constants'
 import { deltaLabel } from '../lib/delta'
-import { useFeedHome, useOnline, useSourceStatus, useWatchComplexes } from '../lib/hooks'
+import { useFeedHome, useHousePriceOutlook, useOnline, useSourceStatus, useWatchComplexes } from '../lib/hooks'
 import {
+  cx,
   ErrorState,
   LoadingSwitch,
   PartialFailureToast,
@@ -288,27 +289,58 @@ function HomeTransactionRow({ t }: { t: RecentTransaction }) {
   )
 }
 
+/** CSI 미니 스파크라인 — 최근 추이를 막대로, 최신값일수록 라임에 가깝게. */
+function CsiSparkline({ points }: { points: number[] }) {
+  if (points.length < 2) return null
+  const min = Math.min(...points)
+  const max = Math.max(...points)
+  const span = max - min || 1
+  return (
+    <div className="flex h-9 items-end gap-[3px]" aria-hidden>
+      {points.map((v, i) => {
+        const heightPct = 30 + ((v - min) / span) * 70
+        const isLast = i === points.length - 1
+        return (
+          <span
+            key={i}
+            className={cx('w-1.5 rounded-[2px]', isLast ? 'bg-lime' : i >= points.length - 3 ? 'bg-lime/45' : 'bg-track')}
+            style={{ height: `${heightPct}%` }}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 function MarketOutlookCard({ data }: { data: NonNullable<ReturnType<typeof useFeedHome>['data']>['marketOutlook'] }) {
+  // 홈 피드 카드에는 추이·전월대비가 없어, 헤더 CsiBadge와 캐시를 공유하는 outlook 훅에서 가져온다.
+  const { data: outlook } = useHousePriceOutlook()
   if (!data) return null
+  const change = outlook?.current.changeFromPrevMonth ?? null
+  const up = change == null || change >= 0
+  const spark = (outlook?.history ?? []).slice(-9).map((h) => h.value)
   return (
     <Link
       to="/market-outlook"
       className="block rounded-card border border-lime/30 bg-surface p-5 transition hover:bg-surface-2"
     >
       <p className="text-[11px] font-bold text-muted">{data.name}</p>
-      <p className="mt-2 font-mono text-[46px] font-bold leading-none text-ink">{data.value}</p>
-      <p className="mt-1.5 text-xs font-bold text-up">{data.band}</p>
-      <div className="relative mt-4 h-1.5 rounded-full bg-gradient-to-r from-down via-track to-up">
-        <span
-          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface bg-lime"
-          style={{ left: `${Math.min(100, Math.max(0, ((data.value - 70) / 60) * 100))}%` }}
-        />
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono text-[46px] font-bold leading-none text-ink">{data.value}</span>
+          {change != null && (
+            <span className={cx('font-mono text-xs font-bold', up ? 'text-up' : 'text-down')}>
+              {up ? '▲' : '▼'}
+              {Math.abs(change)}
+            </span>
+          )}
+        </div>
+        <CsiSparkline points={spark} />
       </div>
-      <div className="mt-1.5 flex justify-between font-mono text-[10px] font-medium text-faint">
-        <span>70 비관</span>
-        <span>100</span>
-        <span>130 낙관</span>
-      </div>
+      <p className={cx('mt-1.5 text-xs font-bold', up ? 'text-up' : 'text-down')}>
+        {data.band}
+        {change != null && <span className="text-faint"> · 전월 대비</span>}
+      </p>
       <p className="mt-3 text-[11px] leading-snug text-faint">{data.disclaimer}</p>
     </Link>
   )

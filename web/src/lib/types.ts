@@ -259,6 +259,7 @@ export interface AnnouncementSummary {
   totalSupplyCount: number | null
   minDepositWon: number | null
   minMonthlyRentWon: number | null
+  publishedDate: string | null
 }
 
 export interface AnnouncementOffering {

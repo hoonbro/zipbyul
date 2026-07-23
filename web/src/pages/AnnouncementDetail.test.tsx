@@ -40,6 +40,7 @@ const base: AnnouncementDetailData = {
   totalSupplyCount: null,
   minDepositWon: null,
   minMonthlyRentWon: null,
+  publishedDate: '2026-07-01',
   bjdCode: null,
   summary: {},
   collectedAt: '2026-07-23T07:40:00+09:00',
@@ -147,5 +148,8 @@ describe('AnnouncementDetail', () => {
     expect(screen.getByText('17A')).toBeInTheDocument()
     expect(screen.getByText('7,200만')).toBeInTheDocument()
     expect(screen.getByText('48만')).toBeInTheDocument()
+
+    // 일정이 있으면 캘린더에 추가(ICS) 버튼 노출
+    expect(screen.getByRole('button', { name: '캘린더에 추가' })).toBeInTheDocument()
   })
 })

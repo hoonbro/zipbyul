@@ -14,7 +14,7 @@ from ..common.db import get_conn
 from ..common.regions import active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import repair_inverted_application_dates, upsert_announcement
-from ..normalize.announcement_detail import replace_announcement_detail
+from ..normalize.announcement_detail import classify_site_kind, replace_announcement_detail
 from .base import BaseAdapter, CollectResult, FailureReason, error_code
 
 logger = logging.getLogger(__name__)
@@ -188,7 +188,7 @@ def _dong_from_address(address: str | None) -> str | None:
     return matches[-1] if matches else None
 
 
-def _supply_sites(supply: dict, presentation: str, gu_names: tuple[str, ...]) -> list[dict]:
+def _supply_sites(supply: dict, gu_names: tuple[str, ...]) -> list[dict]:
     grouped: OrderedDict[tuple[str, str], dict] = OrderedDict()
     for dataset, rows in supply.items():
         if not dataset.startswith("dsList") or dataset.endswith("Nm") or not isinstance(rows, list):
@@ -202,7 +202,6 @@ def _supply_sites(supply: dict, presentation: str, gu_names: tuple[str, ...]) ->
                 continue
             key = (name, address)
             site = grouped.setdefault(key, {
-                "site_kind": "PROPERTY" if presentation == "SCATTERED_RENTAL" else "COMPLEX",
                 "name": name or address,
                 "address": address or None,
                 "gu_name": next((gu for gu in gu_names if gu in f"{name} {address}"), None),
@@ -232,9 +231,7 @@ def _supply_sites(supply: dict, presentation: str, gu_names: tuple[str, ...]) ->
     return list(grouped.values())
 
 
-def _merge_detail_sites(
-    sites: list[dict], detail: dict, presentation: str, gu_names: tuple[str, ...]
-) -> list[dict]:
+def _merge_detail_sites(sites: list[dict], detail: dict, gu_names: tuple[str, ...]) -> list[dict]:
     """상세 API의 단지 주소를 공급 API의 주택형 행과 단지명으로 결합한다."""
     by_name = {site.get("name"): site for site in sites if site.get("name")}
     for row in detail.get("dsSbd") or []:
@@ -245,7 +242,6 @@ def _merge_detail_sites(
         site = by_name.get(name)
         if site is None:
             site = {
-                "site_kind": "PROPERTY" if presentation == "SCATTERED_RENTAL" else "COMPLEX",
                 "name": name or address,
                 "address": address or None,
                 "dong_name": _dong_from_address(address),
@@ -257,9 +253,15 @@ def _merge_detail_sites(
         elif address:
             site["address"] = address
             site["dong_name"] = _dong_from_address(address)
+        # LH가 dsSbd(단지 상세)에 별도로 등록한 실체이므로 사이트 판정에서 COMPLEX 근거로 쓴다.
+        site["_from_dsSbd"] = True
         site["gu_name"] = next(
             (gu for gu in gu_names if gu in f"{site.get('name', '')} {site.get('address', '')}"),
             site.get("gu_name"),
+        )
+    for site in sites:
+        site["site_kind"] = classify_site_kind(
+            len(site.get("offerings", [])), site.pop("_from_dsSbd", False)
         )
     return sites
 
@@ -281,10 +283,16 @@ def _detail_fields(item: dict, detail_payload: object, supply_payload: object, g
     supply = _response_body(supply_payload)
     schedule_source = (detail.get("dsSplScdl") or [{}])[0]
     etc = (detail.get("dsEtcInfo") or [{}])[0]
-    presentation = _presentation_type(_map_supply(item) or "")
-    sites = _merge_detail_sites(
-        _supply_sites(supply, presentation, gu_names), detail, presentation, gu_names
-    )
+    supply_type = _map_supply(item) or ""
+    sites = _merge_detail_sites(_supply_sites(supply, gu_names), detail, gu_names)
+    # 단지(COMPLEX)/개별 물건(PROPERTY) 판정은 사이트별 데이터로 하되(classify_site_kind),
+    # 공고 전체의 presentation_type은 임대 유형(_RENTAL_TYPES)에서만 사이트 판정 결과로
+    # 파생한다 — 공공분양/분양주택은 같은 그룹핑 코드를 거쳐도 항상 SALE로 남아야 한다.
+    # 상세 조회가 비어 sites가 하나도 없는 예외 상황은 기존 프로그램 유형 기본값으로 폴백한다.
+    if supply_type in _RENTAL_TYPES and sites:
+        presentation = "COMPLEX_RENTAL" if any(s["site_kind"] == "COMPLEX" for s in sites) else "SCATTERED_RENTAL"
+    else:
+        presentation = _presentation_type(supply_type)
     region_text = etc.get("ARAG_RCR_HSH_CTS")
     regions = _extract_regions(
         [region_text, item.get("PAN_NM"), *(site.get("address") for site in sites)],

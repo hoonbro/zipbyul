@@ -16,6 +16,7 @@ from jipbyul_collector.adapters.lh import (
     _map_supply as lh_map_supply,
 )
 from jipbyul_collector.normalize.announcement import _make_hash, _parse_date
+from jipbyul_collector.normalize.announcement_detail import classify_site_kind
 
 # active_gu_names()와 동일 규칙: 긴 이름 우선 정렬(부분 문자열 오매칭 방지)
 _GU_NAMES = ("성남시 분당구", "마포구", "강동구", "은평구", "구리시")
@@ -123,6 +124,36 @@ def test_lh_detail_uses_actual_application_dates_and_rental_supply_rows():
     assert offering["deposit_min_won"] == 21_000_000
     assert offering["monthly_rent_min_won"] == 85_000
     assert out["attachments"][0]["file_name"] == "공고문.pdf"
+
+
+def test_classify_site_kind_uses_site_data_not_program_type():
+    # 원천이 단지로 별도 등록(dsSbd)했거나 한 (name, address)에 주택형이 2개 이상이면 COMPLEX
+    assert classify_site_kind(0, matched_named_entity=True) == "COMPLEX"
+    assert classify_site_kind(2) == "COMPLEX"
+    # 단일 주소·단일 오퍼링·등록 근거 없음 → 개별 물건
+    assert classify_site_kind(1) == "PROPERTY"
+    assert classify_site_kind(0) == "PROPERTY"
+
+
+def test_lh_rental_without_named_complex_derives_scattered_and_property_sites():
+    # 매입임대인데 dsSbd 등록 없이 단일 오퍼링 주소만 흩어져 있으면
+    # 사이트는 PROPERTY, 공고 presentation_type은 SCATTERED_RENTAL로 파생돼야 한다.
+    item = {
+        "PAN_NM": "서울 청년 매입임대 3차",
+        "PAN_DT": "20260624",
+        "PAN_SS": "공고중",
+        "AIS_TP_CD_NM": "매입임대",
+        "CNP_CD_NM": "서울특별시",
+    }
+    supply = [{}, {"dsList01": [
+        {"SBD_LGO_NM": "마포 다가구 1", "HTY_NNA": "17A", "HSH_CNT": "1", "NOW_HSH_CNT": "1"},
+        {"SBD_LGO_NM": "은평 다가구 2", "HTY_NNA": "29B", "HSH_CNT": "1", "NOW_HSH_CNT": "1"},
+    ]}]
+
+    out = _detail_fields(item, [{}, {}], supply, ("마포구", "은평구"))
+
+    assert [site["site_kind"] for site in out["sites"]] == ["PROPERTY", "PROPERTY"]
+    assert out["presentation_type"] == "SCATTERED_RENTAL"
 
 
 def test_lh_list_fallback_drops_inverted_application_start():

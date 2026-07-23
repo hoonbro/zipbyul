@@ -7,11 +7,21 @@ from psycopg.types.json import Jsonb
 from ..common.db import get_conn
 from ..contract_enums import (
     ANNOUNCEMENT_SCHEDULE_TYPES,
+    ANNOUNCEMENT_SITE_KINDS,
     PRESENTATION_TYPES,
     RECRUITMENT_TYPES,
     require_contract_value,
 )
 from .announcement import _make_hash
+
+
+def classify_site_kind(offering_count: int, matched_named_entity: bool = False) -> str:
+    """단지(COMPLEX)/개별 물건(PROPERTY) 구분은 원천 프로그램 유형이 아니라 사이트 자체의
+    데이터로만 정한다. matched_named_entity는 원천 API가 그 자리를 등록된 건물·단지로
+    별도 명시했는지(예: LH dsSbd), offering_count는 같은 (name, address) 아래 묶인
+    주택형·오퍼링 개수다. 둘 중 하나라도 충족하면 실제 단지로 보고, 그 외(단일 주소·단일
+    오퍼링, 등록 근거 없음)는 개별 물건으로 본다."""
+    return "COMPLEX" if matched_named_entity or offering_count >= 2 else "PROPERTY"
 
 
 def replace_announcement_detail(
@@ -104,6 +114,7 @@ def replace_announcement_detail(
                 ),
             )
         for site in sites:
+            require_contract_value("site_kind", site.get("site_kind"), ANNOUNCEMENT_SITE_KINDS)
             site_hash = _make_hash(
                 ann_id,
                 site.get("source_site_ref"),

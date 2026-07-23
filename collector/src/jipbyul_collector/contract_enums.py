@@ -40,6 +40,7 @@ TRADE_TYPES = frozenset({"SALE", "JEONSE", "MONTHLY", "PRESALE"})
 COLLECTION_STATUSES = frozenset({"SUCCESS", "PARTIAL", "FAILED"})
 PRESENTATION_TYPES = frozenset({"SALE", "COMPLEX_RENTAL", "SCATTERED_RENTAL"})
 RECRUITMENT_TYPES = frozenset({"NEW", "WAITLIST", "ADDITIONAL", "ROLLING"})
+ANNOUNCEMENT_SITE_KINDS = frozenset({"COMPLEX", "PROPERTY"})
 
 
 def require_contract_value(name: str, value: str | None, allowed: frozenset[str]) -> None:

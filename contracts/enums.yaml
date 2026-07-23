@@ -120,3 +120,4 @@ timezone: Asia/Seoul   # 저장 timestamptz, 표시/D-day/방해금지/요약 �
 presentation_type: [SALE, COMPLEX_RENTAL, SCATTERED_RENTAL]
 recruitment_type: [NEW, WAITLIST, ADDITIONAL, ROLLING]
 rental_target_group: [YOUTH, NEWLYWED, SENIOR, MULTI_CHILD, HOUSING_BENEFIT]
+site_kind: [COMPLEX, PROPERTY]   # announcement_site.site_kind — 사이트별 데이터로 판정(프로그램 유형 아님)

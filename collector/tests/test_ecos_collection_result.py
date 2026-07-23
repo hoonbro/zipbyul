@@ -74,6 +74,7 @@ def _prepare(monkeypatch, postgres_get_conn):
     monkeypatch.setattr(base, "get_conn", postgres_get_conn)
     monkeypatch.setattr("jipbyul_collector.common.db.get_conn", postgres_get_conn)
     with postgres_get_conn() as conn:
+        conn.execute("TRUNCATE market_index_revision")
         conn.execute("DELETE FROM notification_logs")
         conn.execute("DELETE FROM domain_event")
         conn.execute("DELETE FROM market_index_snapshots")

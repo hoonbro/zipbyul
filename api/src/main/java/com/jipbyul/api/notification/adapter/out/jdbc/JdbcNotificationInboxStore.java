@@ -1,5 +1,6 @@
 package com.jipbyul.api.notification.adapter.out.jdbc;
 
+import com.jipbyul.api.notification.LegacySafetyMarginText;
 import com.jipbyul.api.notification.application.api.NotificationInboxItem;
 import com.jipbyul.api.notification.application.port.out.NotificationInboxStore;
 import java.time.OffsetDateTime;
@@ -35,8 +36,12 @@ public class JdbcNotificationInboxStore implements NotificationInboxStore {
                         rs.getLong("id"), rs.getString("source"),
                         rs.getObject("domain_event_id", Long.class), rs.getString("channel"),
                         rs.getString("status"), rs.getObject("final_score", Integer.class),
-                        rs.getObject("occurred_at", OffsetDateTime.class), rs.getString("title"),
-                        rs.getString("body"), rs.getString("link"), rs.getString("ref_type"),
+                        rs.getObject("occurred_at", OffsetDateTime.class),
+                        LegacySafetyMarginText.redactOrDefault(
+                                rs.getString("title"), "공고 소식"),
+                        LegacySafetyMarginText.redactOrDefault(
+                                rs.getString("body"), "공고를 확인해 주세요."),
+                        rs.getString("link"), rs.getString("ref_type"),
                         rs.getObject("ref_id", Long.class), rs.getString("read_state"),
                         rs.getObject("read_at", OffsetDateTime.class)))
                 .list();

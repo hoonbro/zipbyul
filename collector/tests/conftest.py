@@ -31,7 +31,9 @@ def postgres_dsn():
             raise ValueError(f"잘못된 migration 파일명: {path.name}")
         return int(match.group(1))
 
-    with PostgresContainer("postgres:16", driver=None) as postgres:
+    with PostgresContainer(
+        "postgis/postgis:16-3.5", driver=None
+    ).maybe_emulate_amd64() as postgres:
         dsn = postgres.get_connection_url(driver=None)
         with psycopg.connect(dsn, autocommit=True) as conn:
             for migration in sorted(migrations.glob("V*__*.sql"), key=version):

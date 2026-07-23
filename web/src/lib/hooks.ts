@@ -30,6 +30,8 @@ export function useFeedHome() {
   return useQuery({
     queryKey: ['feed', 'home', anonymousId],
     queryFn: () => apiFetch<FeedHome>('/v1/feed/home', { withAnonymousId: true }),
+    staleTime: 0,
+    refetchOnMount: 'always',
     refetchOnReconnect: true,
   })
 }
@@ -112,6 +114,8 @@ export function useCalendar(params: CalendarParams) {
       apiFetch<CalendarItem[]>(`/v1/calendar${query ? `?${query}` : ''}`, {
         withAnonymousId: params.scope === 'WATCH',
       }),
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 }
 
@@ -153,6 +157,8 @@ export function useAnnouncements(params: AnnouncementParams) {
       apiFetch<AnnouncementList>(`/v1/announcements${query ? `?${query}` : ''}`, {
         withAnonymousId: params.scope === 'WATCH',
       }),
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 }
 
@@ -160,6 +166,8 @@ export function useAnnouncement(id: number) {
   return useQuery({
     queryKey: ['announcement', id],
     queryFn: () => apiFetch<AnnouncementDetail>(`/v1/announcements/${id}`),
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 }
 

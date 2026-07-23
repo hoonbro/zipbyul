@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { parseApiResponse, renderPolicyRows, safeHttpsUrl } from './app.mjs';
+import {
+  parseApiResponse,
+  renderPolicyRows,
+  renderShadowComparableRows,
+  safeHttpsUrl,
+} from './app.mjs';
 
 class FakeClassList {
   values = new Set();
@@ -48,6 +53,24 @@ test('only absolute HTTPS links without embedded credentials are allowed', () =>
   assert.equal(safeHttpsUrl('http://example.com'), null);
   assert.equal(safeHttpsUrl('javascript:alert(1)'), null);
   assert.equal(safeHttpsUrl('https://user:pass@example.com'), null);
+});
+
+test('shadow evidence reasons are rendered only as text', () => {
+  globalThis.document = { createElement: (tagName) => new FakeElement(tagName) };
+  const tbody = new FakeElement('tbody');
+  const malicious = '<svg onload=globalThis.pwned=true>';
+
+  renderShadowComparableRows(tbody, [{
+    transactionRevisionId: 1,
+    included: false,
+    reason: malicious,
+    contractDate: '2026-05-01',
+  }]);
+
+  const nodes = descendants(tbody);
+  assert.equal(nodes.some((node) => node.tagName === 'SVG' || node.tagName === 'SCRIPT'), false);
+  assert.equal(nodes.some((node) => node.textContent === malicious), true);
+  delete globalThis.document;
 });
 
 test('HTML gateway errors are reported by HTTP status instead of parsed as JSON', () => {

@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useOnline, useSourceStatus } from '../lib/hooks'
 import { DelayBanner, SheetShell } from './ui'
-import { sourceFreshnessThreshold, summarizeNormalSources } from './statusBannerText'
+import {
+  sourceFreshnessThreshold,
+  sourceImpactText,
+  summarizeNormalSources,
+} from './statusBannerText'
 import type { SourceStatusItem } from '../lib/types'
 
 function hoursSince(iso: string | null): number | null {
@@ -33,12 +37,13 @@ export default function StatusBanners() {
   })
   if (halted) {
     const { haltHours } = sourceFreshnessThreshold(halted.sourceCode)
+    const impact = sourceImpactText(halted.sourceCode)
     return (
       <>
         <DelayBanner
           severity="danger"
           title={`${halted.name} 수집 중단${(hoursSince(halted.lastSuccessAt) ?? 0) >= haltHours ? ` · ${haltHours}시간 이상` : ''}`}
-          description="새 감지·알림이 멈춰 있습니다 · 복구되면 밀린 데이터를 한 번에 반영해요"
+          description={`${impact}이 멈춰 있습니다 · 복구되면 밀린 데이터를 반영해요`}
           actionLabel="상태 보기"
           onAction={() => setDetailSource(halted)}
           className="mb-4"
@@ -71,6 +76,7 @@ export default function StatusBanners() {
 function SourceStatusSheet({ source, onClose }: { source: SourceStatusItem; onClose: () => void }) {
   const { haltHours } = sourceFreshnessThreshold(source.sourceCode)
   const status = source.displayAvailable ? `${haltHours}시간 이상 갱신 없음` : '화면 표시 중단'
+  const impact = sourceImpactText(source.sourceCode)
 
   return (
     <SheetShell onClose={onClose}>
@@ -101,14 +107,14 @@ function SourceStatusSheet({ source, onClose }: { source: SourceStatusItem; onCl
             </span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            마지막 성공 시각 이후 새 데이터 감지와 관련 알림이 멈춘 상태입니다.
+            마지막 성공 시각 이후 {impact}이 멈춘 상태입니다.
           </p>
         </div>
 
         <dl className="mt-4 divide-y divide-line">
           <StatusRow label="상태" value={status} danger />
           <StatusRow label="마지막 성공" value={fmtTime(source.lastSuccessAt)} />
-          <StatusRow label="영향" value="새 감지 · 최신 정보 · 알림" />
+          <StatusRow label="영향" value={impact} />
         </dl>
 
         <p className="mt-4 rounded-inner bg-elevated px-3.5 py-3 text-xs leading-relaxed text-muted">

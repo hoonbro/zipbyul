@@ -14,15 +14,10 @@ public record CalendarItemDto(
         String supplyType,
         String sourceName,
         String sourceUrl,
-        String marginGrade, // 대표 주택형 등급 (HIGH/MID/LOW/UNAVAILABLE), 비공고/미산출은 null
-        Boolean priceCap, // 분양가상한제 = 로또 단서
+        String marginGrade, // deprecated legacy 필드. Phase 0부터 항상 null
+        Boolean priceCap, // housing_announcements.price_cap_yn 원천값
         Boolean unranked,
         Double currentRate) { // RATE_DECISION 카드 「현재 2.25%」 — 최신 BASE_RATE 스냅샷
-
-    public CalendarItemDto withMargin(String marginGrade, boolean priceCap, boolean unranked) {
-        return new CalendarItemDto(eventId, refType, refId, eventType, regionName, eventDate,
-                dDay, title, supplyType, sourceName, sourceUrl, marginGrade, priceCap, unranked, currentRate);
-    }
 
     public CalendarItemDto withCurrentRate(Double rate) {
         return new CalendarItemDto(eventId, refType, refId, eventType, regionName, eventDate,

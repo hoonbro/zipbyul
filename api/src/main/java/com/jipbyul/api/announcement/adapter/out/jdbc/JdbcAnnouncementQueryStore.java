@@ -41,6 +41,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
             SELECT ha.id, ha.pblanc_no, ha.title, ha.supply_type, ha.gu_name,
                    ha.apply_start, ha.apply_end, ha.winner_announce_date,
                    ha.source_url, sr.name AS source_name,
+                   ha.price_cap_yn,
                    ha.source_code AS provider_code, ha.presentation_type,
                    ha.recruitment_type, ha.target_groups, ha.published_date,
                    ha.notice_status,
@@ -60,7 +61,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
             JOIN source_registry sr ON sr.source_code = ha.source_code
             """.formatted(TOTAL_SUPPLY_COUNT_SQL);
     private static final String ORDER_SQL =
-            " ORDER BY ha.apply_end DESC NULLS LAST, ha.id DESC";
+            " ORDER BY ha.apply_end ASC NULLS LAST, ha.id ASC";
 
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
@@ -98,6 +99,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                 SELECT ha.id, ha.pblanc_no, ha.title, ha.supply_type, ha.gu_name, ha.bjd_code,
                        ha.apply_start, ha.apply_end, ha.winner_announce_date, ha.contract_date,
                        ha.source_url, ha.summary_json, ha.collected_at, ha.updated_at,
+                       ha.price_cap_yn,
                        sr.name AS source_name, ha.source_code AS provider_code,
                        ha.presentation_type, ha.recruitment_type, ha.target_groups,
                        ha.published_date, ha.notice_status,
@@ -271,7 +273,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                 null,
                 null,
                 null,
-                null,
+                rs.getObject("price_cap_yn", Boolean.class),
                 rs.getString("provider_code"),
                 rs.getString("presentation_type"),
                 rs.getString("recruitment_type"),
@@ -299,6 +301,10 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                 rs.getObject("contract_date", LocalDate.class),
                 rs.getString("source_name"),
                 rs.getString("source_url"),
+                null,
+                null,
+                null,
+                rs.getObject("price_cap_yn", Boolean.class),
                 parseJson(rs.getString("summary_json")),
                 rs.getObject("collected_at", OffsetDateTime.class),
                 rs.getObject("updated_at", OffsetDateTime.class),

@@ -21,6 +21,7 @@ vi.mock('../lib/hooks', () => ({
       contractDate: null,
       sourceName: 'LH 분양임대공고',
       sourceUrl: null,
+      priceCap: true,
       summary: {},
       margin: null,
     },
@@ -31,7 +32,7 @@ vi.mock('../lib/hooks', () => ({
 }))
 
 describe('AnnouncementDetail', () => {
-  it('분석 입력 데이터가 없는 정상 응답을 부분 실패로 표시하지 않는다', () => {
+  it('legacy 안전마진 영역을 렌더링하지 않고 원천 특징만 표시한다', () => {
     render(
       <MemoryRouter initialEntries={['/announcements/26341']}>
         <Routes>
@@ -40,8 +41,8 @@ describe('AnnouncementDetail', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('안전마진 분석 정보가 없어요')).toBeInTheDocument()
-    expect(screen.queryByText('안전마진을 불러오지 못했어요')).not.toBeInTheDocument()
+    expect(screen.queryByText('안전마진')).not.toBeInTheDocument()
+    expect(screen.getByText('분양가상한제')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
   })

@@ -1,0 +1,59 @@
+{
+  "SttsApiTblData": [
+    {
+      "head": [
+        {
+          "list_total_count": 4
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "STATBL_ID": "A_2024_00045",
+          "DTACYCLE_CD": "MM",
+          "WRTTIME_IDTFR_ID": "202501",
+          "ITM_ID": "100001",
+          "ITM_NM": "지수",
+          "CLS_ID": "530038",
+          "CLS_NM": "서울>강남지역>동남권>강남구",
+          "DTA_VAL": "98.712345678",
+          "UI_NM": "2024.1=100"
+        },
+        {
+          "STATBL_ID": "A_2024_00045",
+          "DTACYCLE_CD": "MM",
+          "WRTTIME_IDTFR_ID": "202502",
+          "ITM_ID": "100001",
+          "ITM_NM": "지수",
+          "CLS_ID": "530038",
+          "CLS_NM": "서울>강남지역>동남권>강남구",
+          "DTA_VAL": "99.1",
+          "UI_NM": "2024.1=100"
+        },
+        {
+          "STATBL_ID": "A_2024_00045",
+          "DTACYCLE_CD": "MM",
+          "WRTTIME_IDTFR_ID": "202501",
+          "ITM_ID": "100001",
+          "ITM_NM": "지수",
+          "CLS_ID": "530040",
+          "CLS_NM": "서울>강남지역>동남권>강동구",
+          "DTA_VAL": "97.4",
+          "UI_NM": "2024.1=100"
+        },
+        {
+          "STATBL_ID": "A_2024_00045",
+          "DTACYCLE_CD": "MM",
+          "WRTTIME_IDTFR_ID": "202502",
+          "ITM_ID": "100001",
+          "ITM_NM": "지수",
+          "CLS_ID": "530040",
+          "CLS_NM": "서울>강남지역>동남권>강동구",
+          "DTA_VAL": "97.9",
+          "UI_NM": "2024.1=100"
+        }
+      ]
+    }
+  ]
+}

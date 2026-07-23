@@ -15,6 +15,7 @@ from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
 from ..normalize.announcement_unit import upsert_units
 from ..normalize.complex_registry import normalize_complex_name
+from ..normalize.phase1_identity import upsert_applyhome_project_candidate
 from .base import BaseAdapter
 
 logger = logging.getLogger(__name__)
@@ -131,6 +132,16 @@ class ApplyhomeAptAdapter(BaseAdapter):
             )
             if is_new:
                 count += 1
+            upsert_applyhome_project_candidate(
+                source_code=self.source_code,
+                source_ref_id=str(item["PBLANC_NO"]),
+                house_manage_no=item.get("HOUSE_MANAGE_NO"),
+                pblanc_no=item.get("PBLANC_NO"),
+                title=item.get("HOUSE_NM"),
+                gu_name=_gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
+                address=item.get("HSSPLY_ADRES"),
+                planned_move_in=item.get("MVN_PREARNGE_YM"),
+            )
 
         scoped_pnos = {str(i["PBLANC_NO"]) for i in scoped_items}
         unit_count = _collect_units(self.client, _APT_MDL_URL, self.source_code, scoped_pnos)
@@ -166,15 +177,22 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
                 winner_date   = item.get("PRZWNER_PRESNATN_DE"),
                 contract_date = item.get("CNTRCT_CNCLS_BGNDE"),
                 source_url    = item.get("PBLANC_URL"),
-                summary_json  = {
-                    "공급위치":   item.get("HSSPLY_ADRES"),
-                    "총공급세대수": item.get("TOT_SUPLY_HSHLDCO"),
-                },
+                summary_json  = _unranked_summary(item),
                 emitter       = self.emit_event,
                 price_cap_yn  = _price_cap(item),
             )
             if is_new:
                 count += 1
+            upsert_applyhome_project_candidate(
+                source_code=self.source_code,
+                source_ref_id=str(item["PBLANC_NO"]),
+                house_manage_no=item.get("HOUSE_MANAGE_NO"),
+                pblanc_no=item.get("PBLANC_NO"),
+                title=item.get("HOUSE_NM"),
+                gu_name=_gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
+                address=item.get("HSSPLY_ADRES"),
+                planned_move_in=item.get("MVN_PREARNGE_YM"),
+            )
 
         scoped_pnos = {str(i["PBLANC_NO"]) for i in scoped_items}
         unit_count = _collect_units(self.client, _UNRANKED_MDL_URL, self.source_code, scoped_pnos)
@@ -257,6 +275,16 @@ class ApplyhomePblPvtRentAdapter(BaseAdapter):
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
+def _unranked_summary(item: dict) -> dict:
+    """무순위 차수의 project review 근거. HOUSE_MANAGE_NO는 stable key로 쓰지 않는다."""
+    return {
+        "공급위치": item.get("HSSPLY_ADRES"),
+        "총공급세대수": item.get("TOT_SUPLY_HSHLDCO"),
+        "입주예정월": item.get("MVN_PREARNGE_YM"),
+        "사업주체": item.get("BSNS_MBY_NM"),
+    }
+
+
 def _gu_from_addr(addr: str, gu_names: tuple[str, ...]) -> str | None:
     """주소에서 gu_name 추출. gu_names는 긴 이름 우선 정렬(active_gu_names())."""
     for gu in gu_names:

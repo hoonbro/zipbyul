@@ -40,6 +40,11 @@ function relativeSeen(iso: string): string {
   return `${Math.floor(h / 24)}일 전 감지`
 }
 
+const eok = (manwon: number): string => {
+  const value = manwon / 10000
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}억`
+}
+
 function isNewSeen(iso: string): boolean {
   return Date.now() - new Date(iso).getTime() < 24 * 60 * 60 * 1000
 }
@@ -76,30 +81,6 @@ function SectionHeader({ label, counter, to, linkLabel }: { label: string; count
   )
 }
 
-/** 주택형 축약: 084.9842A → 84A */
-function shortHouseType(t: string): string {
-  const m = /^(\d+(?:\.\d+)?)(.*)$/.exec(t)
-  return m ? `${Math.round(Number(m[1]))}${m[2]}` : t
-}
-
-const eok = (manwon: number): string => {
-  const v = manwon / 10000
-  return `${Number.isInteger(v) ? v : v.toFixed(1)}억`
-}
-
-const MARGIN_GRADE_LABELS: Record<string, string> = {
-  HIGH: '높음',
-  MID: '보통',
-  LOW: '낮음',
-  UNAVAILABLE: '표본 부족',
-}
-const MARGIN_GRADE_COLOR: Record<string, string> = {
-  HIGH: 'text-up',
-  MID: 'text-warn',
-  LOW: 'text-down',
-  UNAVAILABLE: 'text-faint',
-}
-
 function HeroChip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-inner bg-white/4 px-3 py-2 text-[11px] text-muted">
@@ -109,30 +90,14 @@ function HeroChip({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** W1/M2 히어로 카드 — 공고 딥링크 + 안전마진(매매형)/보증금·발표일(임대형) 칩. */
+/** W1/M2 히어로 카드 — 공고 딥링크 + 원천 분양정보/보증금·발표일 칩. */
 function UrgentCard({ event, featured = false }: { event: UrgentEvent; featured?: boolean }) {
   const deadline = event.eventType === 'APPLICATION_DEADLINE'
   const chips: ReactNode[] = []
-  if (event.marginGrade) {
+  if (event.priceCap) {
     chips.push(
-      <span
-        key="grade"
-        className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-inner border border-up/30 bg-up/9 px-3 py-2 text-[11px] text-muted"
-      >
-        안전마진{' '}
-        <b className={`text-[13px] font-bold ${MARGIN_GRADE_COLOR[event.marginGrade] ?? 'text-ink'}`}>
-          {MARGIN_GRADE_LABELS[event.marginGrade] ?? event.marginGrade}
-        </b>
-      </span>,
-    )
-  }
-  if (event.marginHouseType && event.marginManwon != null) {
-    chips.push(
-      <HeroChip key="margin" label={shortHouseType(event.marginHouseType)}>
-        <span className={event.marginManwon >= 0 ? 'text-up' : 'text-down'}>
-          {event.marginManwon >= 0 ? '+' : '-'}
-          {eok(Math.abs(event.marginManwon))}
-        </span>
+      <HeroChip key="price-cap" label="특징">
+        분양가상한제
       </HeroChip>,
     )
   }

@@ -81,7 +81,11 @@ public class V2DeliveryClaimer {
                             : PushTarget.fcm(rs.getString("device_token"));
                     return new V2Delivery(
                             rs.getLong("id"), rs.getLong("device_id"), rs.getString("provider"), target,
-                            rs.getString("title"), rs.getString("body"), rs.getString("link"),
+                            LegacySafetyMarginText.redactOrDefault(
+                                    rs.getString("title"), "공고 소식"),
+                            LegacySafetyMarginText.redactOrDefault(
+                                    rs.getString("body"), "공고를 확인해 주세요."),
+                            rs.getString("link"),
                             rs.getString("ref_type"), (Long) rs.getObject("ref_id"), null);
                 })
                 .list();
@@ -235,6 +239,19 @@ public class V2DeliveryClaimer {
     }
 
     private void cancelUndeliverable() {
+        jdbcClient.sql("""
+                UPDATE notification_delivery nd
+                SET status='CANCELLED', terminal_at=now(), claim_token=NULL, claimed_by=NULL,
+                    claimed_at=NULL, lease_expires_at=NULL,
+                    last_failure_kind='POLICY', last_failure_code='LEGACY_MARGIN_ONLY'
+                FROM notification_inbox ni
+                WHERE nd.inbox_id=ni.id
+                  AND (nd.status IN ('PENDING', 'RETRY_WAIT')
+                       OR (nd.status='CLAIMED' AND nd.lease_expires_at <= now()))
+                  AND ni.title ~ '^[[:space:]—·-]*안전[[:space:]]*마진'
+                  AND ni.body ~ '^[[:space:]—·-]*안전[[:space:]]*마진'
+                """).update();
+
         jdbcClient.sql("""
                 UPDATE notification_delivery nd
                 SET status='CANCELLED', terminal_at=now(), claim_token=NULL, claimed_by=NULL,

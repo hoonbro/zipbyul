@@ -15,6 +15,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+from jipbyul_collector.adapters.announcement_pdf import AnnouncementPdfAdapter
 from jipbyul_collector.adapters.applyhome import (
     ApplyhomeAptAdapter,
     ApplyhomePblPvtRentAdapter,
@@ -22,10 +23,21 @@ from jipbyul_collector.adapters.applyhome import (
 )
 from jipbyul_collector.adapters.base import BaseAdapter, CollectResult, FailureReason, psycopg_json
 from jipbyul_collector.adapters.ecos import EcosAdapter
+from jipbyul_collector.adapters.juso_coordinate import JusoCoordinateAdapter
 from jipbyul_collector.adapters.kapt import KaptBasicAdapter
 from jipbyul_collector.adapters.lh import LhNoticeAdapter
 from jipbyul_collector.adapters.molit import MolitAdapter
+from jipbyul_collector.adapters.reb_complex import RebComplexIdentityAdapter
+from jipbyul_collector.adapters.rone import RoneAptSaleIndexAdapter
 from jipbyul_collector.common.db import close_pool
+from jipbyul_collector.common.settings import (
+    ANNOUNCEMENT_PDF_ENABLED,
+    JUSO_COORD_KEY,
+    JUSO_SEARCH_KEY,
+    RONE_KEY,
+    SAFETY_MARGIN_SHADOW_BATCH_SIZE,
+    SAFETY_MARGIN_SHADOW_ENABLED,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,7 +56,13 @@ _ADAPTERS = {
     "molit":              MolitAdapter,
     "kapt":               KaptBasicAdapter,
     "ecos":               EcosAdapter,
+    "reb_complex":        RebComplexIdentityAdapter,
+    "juso_coordinate":    JusoCoordinateAdapter,
+    "rone":               RoneAptSaleIndexAdapter,
 }
+
+if ANNOUNCEMENT_PDF_ENABLED:
+    _ADAPTERS["announcement_pdf"] = AnnouncementPdfAdapter
 
 
 def run_all(source_filter: str | None = None, trigger: str = "CRON") -> CollectResult:
@@ -81,15 +99,52 @@ def run_scheduled() -> None:
     sched.add_job(drain_collection_jobs, IntervalTrigger(seconds=30), id="manual_collect_drain")
     # 운영자 수동 SH 공고 큐(manual_announcement_queue) 폴링 — 30초 간격
     sched.add_job(drain_manual_announcements, IntervalTrigger(seconds=30), id="manual_announcement_drain")
+    # 안전마진 identity review command — 30초 간격
+    sched.add_job(drain_margin_review_commands, IntervalTrigger(seconds=30), id="margin_review_drain")
     # 청약홈 / LH — 1일 2회 (08:00, 20:00)
     sched.add_job(lambda: run_all("applyhome"), CronTrigger(hour="8,20", minute=0))
+    if ANNOUNCEMENT_PDF_ENABLED:
+        sched.add_job(lambda: run_all("announcement_pdf"), CronTrigger(hour="8,20", minute=20))
+    else:
+        logger.info("ANNOUNCEMENT_PDF_ENABLED=false: 모집공고 PDF 격리 수집 job 비활성")
     sched.add_job(lambda: run_all("lh"),        CronTrigger(hour="8,20", minute=5))
     # 실거래 — 1일 2회 (06:00, 18:00, 데이터량 많아 별도)
     sched.add_job(lambda: run_all("molit"),     CronTrigger(hour="6,18", minute=0))
     # K-apt 총세대수 — 매주 일요일 04:30 (단지 기본정보는 변동이 적음)
     sched.add_job(lambda: run_all("kapt"), CronTrigger(day_of_week="sun", hour=4, minute=30))
+    # 공식 공동주택 identity — 매주 일요일 05:00
+    sched.add_job(
+        lambda: run_all("reb_complex"),
+        CronTrigger(day_of_week="sun", hour=5, minute=0),
+    )
+    # 도로명주소 좌표 보강 — 두 승인키가 모두 있을 때 매일 05:30 batch 처리
+    if JUSO_SEARCH_KEY and JUSO_COORD_KEY:
+        sched.add_job(
+            lambda: run_all("juso_coordinate"),
+            CronTrigger(hour=5, minute=30),
+        )
+    else:
+        logger.info(
+            "JUSO_SEARCH_API_KEY/JUSO_COORD_API_KEY 미설정: 좌표 보강 job 비활성"
+        )
     # ECOS — 1일 1회 (09:00)
     sched.add_job(lambda: run_all("ecos"),      CronTrigger(hour=9, minute=0))
+    # R-ONE 월간 지수 — key가 있을 때만 매주 월요일 09:15
+    if RONE_KEY:
+        sched.add_job(
+            lambda: run_all("rone"),
+            CronTrigger(day_of_week="mon", hour=9, minute=15),
+        )
+    else:
+        logger.info("RONE_API_KEY 미설정: R-ONE 정기 수집 job 비활성")
+    if SAFETY_MARGIN_SHADOW_ENABLED:
+        sched.add_job(
+            run_margin_shadow,
+            CronTrigger(hour=2, minute=30),
+            id="safety_margin_shadow",
+        )
+    else:
+        logger.info("SAFETY_MARGIN_SHADOW_ENABLED=false: 안전마진 SHADOW 계산 job 비활성")
     # 자체 지수(시장온도·전세온도) — 매주 월요일 10:00 (주간 실거래 반영)
     sched.add_job(run_indices, CronTrigger(day_of_week="mon", hour=10, minute=0))
     # API 소유 알림 데이터(03:30) 다음에 Collector 소유 데이터를 정리한다.
@@ -157,6 +212,13 @@ def drain_collection_jobs() -> None:
         )
         conn.commit()
     logger.info("✓ 수기 수집 잡 #%s → %s", job_id, status)
+
+
+def drain_margin_review_commands() -> None:
+    """Phase 1 identity review command를 한 건 claim·적용한다."""
+    from jipbyul_collector.review_command import drain_one_margin_review_command
+
+    drain_one_margin_review_command()
 
 
 class _ManualEmitter(BaseAdapter):
@@ -355,6 +417,23 @@ def run_retention() -> None:
     run_collector_retention()
 
 
+def run_margin_shadow() -> None:
+    """CURRENT_COMPLETED_OWNERSHIP SHADOW 계산을 공고별로 격리 실행한다."""
+    from jipbyul_collector.margin.shadow_runner import (
+        run_completed_ownership_shadow_batch,
+    )
+
+    result = run_completed_ownership_shadow_batch(
+        batch_size=SAFETY_MARGIN_SHADOW_BATCH_SIZE
+    )
+    logger.info(
+        "안전마진 SHADOW 완료 attempted=%s completed=%s failed=%s",
+        result.attempted_count,
+        result.completed_count,
+        result.failed_count,
+    )
+
+
 def backfill_calendar() -> None:
     """외부 호출 없이 기존 housing_announcements 날짜 필드에서 calendar_items 재생성."""
     from jipbyul_collector.common.db import get_conn
@@ -417,9 +496,14 @@ def main() -> None:
                    help="자체 지수(시장온도·전세온도) 1회 산출")
     p.add_argument("--retention", action="store_true",
                    help="collector 소유 데이터 보존기간 작업 1회 실행")
+    p.add_argument("--margin-shadow", action="store_true",
+                   help="완료주택 안전마진 SHADOW batch 1회 실행")
     args = p.parse_args()
 
-    if args.retention:
+    if args.margin_shadow:
+        run_margin_shadow()
+        close_pool()
+    elif args.retention:
         run_retention()
         close_pool()
     elif args.indices:

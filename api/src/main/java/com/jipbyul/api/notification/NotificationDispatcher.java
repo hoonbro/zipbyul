@@ -1,8 +1,6 @@
 package com.jipbyul.api.notification;
 
 import com.jipbyul.api.common.Times;
-import com.jipbyul.api.margin.application.api.AnnouncementMargin;
-import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
 import com.jipbyul.api.notification.domain.PushTarget;
 import com.jipbyul.api.notification.domain.NotificationPolicy;
 import com.jipbyul.api.notification.domain.NotificationSchedule;
@@ -16,8 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -25,16 +21,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class NotificationDispatcher {
 
-    private static final Logger log = LoggerFactory.getLogger(NotificationDispatcher.class);
-
     enum Outcome { IMMEDIATE, DIGEST, IGNORE }
 
     private final JdbcClient jdbcClient;
-    private final SafetyMarginQuery marginService;
 
-    public NotificationDispatcher(JdbcClient jdbcClient, SafetyMarginQuery marginService) {
+    public NotificationDispatcher(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-        this.marginService = marginService;
     }
 
     FanoutPlan planFanout(OutboxEvent event) {
@@ -187,10 +179,7 @@ public class NotificationDispatcher {
                 .list();
     }
 
-    private static final Map<String, String> MARGIN_LABELS =
-            Map.of("HIGH", "높음", "MID", "보통", "LOW", "낮음");
-
-    /** K1 잠금화면 푸시 — D-day·지역·안전마진(공고), 면적·가격·직전대비(실거래), 금리값·결정(정책). */
+    /** K1 잠금화면 푸시 — D-day·지역(공고), 면적·가격·직전대비(실거래), 금리값·결정(정책). */
     private EventContext enrich(OutboxEvent event) {
         LocalDate today = Times.today();
         if ("ANNOUNCEMENT".equals(event.refType())) {
@@ -212,16 +201,7 @@ public class NotificationDispatcher {
                 case "CONTRACT" -> "계약";
                 default -> "공고 소식";
             };
-            String marginLabel = null;
-            try {
-                AnnouncementMargin m = marginService.compute(List.of(event.refId())).get(event.refId());
-                marginLabel = m != null ? MARGIN_LABELS.get(m.representativeGrade()) : null;
-            } catch (RuntimeException e) {
-                log.warn("푸시 마진 조회 실패 announcement={}", event.refId(), e);
-            }
-            String suffix = java.util.stream.Stream.of(
-                    ann.guName(),
-                    marginLabel != null ? "안전마진 " + marginLabel : null)
+            String suffix = java.util.stream.Stream.of(ann.guName())
                     .filter(java.util.Objects::nonNull)
                     .collect(Collectors.joining(" · "));
             String body = suffix.isEmpty() ? ann.title() : ann.title() + " — " + suffix;

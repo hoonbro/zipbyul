@@ -14,6 +14,10 @@ spring:
 server:
   port: 8080
 
+# legacy 안전마진은 Phase 0 이후 영구 비공개. true면 애플리케이션 기동 실패.
+safety-margin:
+  legacy-public-enabled: ${SAFETY_MARGIN_LEGACY_PUBLIC_ENABLED:false}
+
 fcm:
   credentials-path: ${FCM_CREDENTIALS_JSON:}
   project-id: ${FCM_PROJECT_ID:}

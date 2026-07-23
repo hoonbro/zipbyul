@@ -4,13 +4,10 @@ import com.jipbyul.api.calendar.dto.CalendarItemDto;
 import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.common.Times;
-import com.jipbyul.api.margin.application.api.AnnouncementMargin;
-import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
 import com.jipbyul.api.region.domain.RegionScope;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -20,11 +17,9 @@ import org.springframework.stereotype.Service;
 public class CalendarService {
 
     private final JdbcClient jdbcClient;
-    private final SafetyMarginQuery marginService;
 
-    public CalendarService(JdbcClient jdbcClient, SafetyMarginQuery marginService) {
+    public CalendarService(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-        this.marginService = marginService;
     }
 
     public List<CalendarItemDto> find(LocalDate from, LocalDate to, List<String> eventTypes, String region,
@@ -44,7 +39,7 @@ public class CalendarService {
         StringBuilder sql = new StringBuilder("""
                 SELECT ci.id, ci.ref_type, ci.ref_id, ci.event_type, ci.gu_name, ci.event_date,
                        COALESCE(ha.title, pe.title) AS title,
-                       ha.supply_type,
+                       ha.supply_type, ha.price_cap_yn,
                        COALESCE(ha.source_url, pe.source_url, sr.base_url) AS source_url,
                        sr.name AS source_name
                 FROM calendar_items ci
@@ -84,19 +79,28 @@ public class CalendarService {
         LocalDate today = Times.today();
         List<CalendarItemDto> items = spec.query((rs, n) -> {
             LocalDate eventDate = rs.getObject("event_date", LocalDate.class);
+            String refType = rs.getString("ref_type");
+            String supplyType = rs.getString("supply_type");
             return new CalendarItemDto(
                     rs.getLong("id"),
-                    rs.getString("ref_type"),
+                    refType,
                     rs.getLong("ref_id"),
                     rs.getString("event_type"),
                     rs.getString("gu_name"),
                     eventDate,
                     ChronoUnit.DAYS.between(today, eventDate),
                     rs.getString("title"),
-                    rs.getString("supply_type"),
+                    supplyType,
                     rs.getString("source_name"),
                     rs.getString("source_url"),
-                    null, null, null, null);
+                    null,
+                    "ANNOUNCEMENT".equals(refType)
+                            ? rs.getObject("price_cap_yn", Boolean.class)
+                            : null,
+                    "ANNOUNCEMENT".equals(refType)
+                            ? Boolean.valueOf("UNRANKED".equals(supplyType))
+                            : null,
+                    null);
         }).list();
 
         // W4/M5 기준금리 카드 「현재 N%」 — 최신 BASE_RATE 스냅샷을 RATE_DECISION 행에 부착
@@ -116,20 +120,7 @@ public class CalendarService {
             }
         }
 
-        List<Long> announcementIds = items.stream()
-                .filter(it -> "ANNOUNCEMENT".equals(it.refType()))
-                .map(CalendarItemDto::refId)
-                .distinct()
-                .toList();
-        Map<Long, AnnouncementMargin> margins = marginService.compute(announcementIds);
-
-        return items.stream().map(it -> {
-            AnnouncementMargin m = margins.get(it.refId());
-            if (m == null || !"ANNOUNCEMENT".equals(it.refType())) {
-                return it;
-            }
-            return it.withMargin(m.representativeGrade(), m.priceCap(), m.unranked());
-        }).toList();
+        return items;
     }
 
     private void requireRegion(String guName) {

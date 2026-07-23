@@ -8,9 +8,6 @@ import com.jipbyul.api.feed.dto.FeedHomeResponse;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.DataFreshness;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.UrgentEvent;
 import com.jipbyul.api.feed.dto.FeedHomeResponse.UserCard;
-import com.jipbyul.api.margin.application.api.AnnouncementMargin;
-import com.jipbyul.api.margin.application.api.SafetyMarginQuery;
-import com.jipbyul.api.margin.application.api.UnitMargin;
 import com.jipbyul.api.marketindex.application.api.MarketOutlookCard;
 import com.jipbyul.api.marketindex.application.api.MarketOutlookQuery;
 import com.jipbyul.api.transaction.application.api.TransactionQuery;
@@ -22,7 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -38,21 +34,18 @@ public class FeedService {
     private final WatchQuery watchService;
     private final MarketOutlookQuery marketIndexService;
     private final TransactionQuery transactionService;
-    private final SafetyMarginQuery marginService;
 
     public FeedService(
             FeedQueryStore queryStore,
             ActiveUserGuard anonymousUserService,
             WatchQuery watchService,
             MarketOutlookQuery marketIndexService,
-            TransactionQuery transactionService,
-            SafetyMarginQuery marginService) {
+            TransactionQuery transactionService) {
         this.queryStore = queryStore;
         this.anonymousUserService = anonymousUserService;
         this.watchService = watchService;
         this.marketIndexService = marketIndexService;
         this.transactionService = transactionService;
-        this.marginService = marginService;
     }
 
     public FeedHomeResponse home(UUID anonymousId) {
@@ -116,25 +109,18 @@ public class FeedService {
             scored = scored.subList(0, URGENT_LIMIT);
         }
 
-        // W1 히어로 칩 — 상위 카드에 한해 안전마진(매매형)·임대보증금(임대형) 일괄 조회
         List<Long> refIds = scored.stream().map(s -> s.c().refId()).distinct().toList();
-        Map<Long, AnnouncementMargin> margins = marginService.compute(refIds);
-        Map<Long, Long> deposits = queryStore.minimumDeposits(refIds);
+        java.util.Map<Long, Long> deposits = queryStore.minimumDeposits(refIds);
 
         return scored.stream().map(s -> {
             FeedEventCandidate c = s.c();
-            AnnouncementMargin m = margins.get(c.refId());
-            UnitMargin best = m == null ? null : m.units().stream()
-                    .filter(u -> u.marginManwon() != null)
-                    .max(Comparator.comparingLong(UnitMargin::marginManwon))
-                    .orElse(null);
             return new UrgentEvent(c.id(), c.refId(), c.eventType(), c.title(), c.guName(),
                     c.eventDate(), s.dDay(), s.base(), s.stars(), c.sourceName(),
                     c.supplyType(),
-                    choosePriceCap(m, c.priceCap()),
-                    m != null ? m.representativeGrade() : null,
-                    best != null ? best.houseType() : null,
-                    best != null ? best.marginManwon() : null,
+                    c.priceCap(),
+                    null,
+                    null,
+                    null,
                     deposits.get(c.refId()),
                     c.winnerAnnounceDate());
         }).toList();
@@ -180,10 +166,6 @@ public class FeedService {
 
     private int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
-    }
-
-    static Boolean choosePriceCap(AnnouncementMargin margin, Boolean fallback) {
-        return margin != null ? Boolean.valueOf(margin.priceCap()) : fallback;
     }
 
 }

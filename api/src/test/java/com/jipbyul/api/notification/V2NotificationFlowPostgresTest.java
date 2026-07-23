@@ -2,7 +2,6 @@ package com.jipbyul.api.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jipbyul.api.margin.SafetyMarginService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jipbyul.api.notification.application.port.out.PushSender;
 import com.jipbyul.api.notification.adapter.out.jdbc.JdbcNotificationInboxStore;
@@ -52,8 +51,7 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
         insertDevice("retry-token");
 
         OutboxClaimer eventClaimer = new OutboxClaimer(jdbcClient, 10);
-        NotificationDispatcher dispatcher = new NotificationDispatcher(
-                jdbcClient, new SafetyMarginService(jdbcClient));
+        NotificationDispatcher dispatcher = new NotificationDispatcher(jdbcClient);
         fanoutService = new V2FanoutService(
                 jdbcClient, eventClaimer, dispatcher, new DataSourceTransactionManager(dataSource));
     }
@@ -211,6 +209,88 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
     }
 
     @Test
+    void legacyMarginSuffixIsRedactedFromInboxAndClaimedDelivery() {
+        long deviceId = jdbcClient.sql("""
+                SELECT id FROM user_devices WHERE device_token='success-token'
+                """).query(Long.class).single();
+        long inboxId = jdbcClient.sql("""
+                INSERT INTO notification_inbox
+                    (anonymous_id, dedup_key, title, body, link, ref_type, ref_id)
+                VALUES (:anonymousId, 'legacy-margin-general',
+                        '청계 10차 공고', '청계 10차 공고 — 중구 · 안전마진 높음',
+                        '/announcements/10', 'ANNOUNCEMENT', 10)
+                RETURNING id
+                """).param("anonymousId", anonymousId).query(Long.class).single();
+        jdbcClient.sql("""
+                INSERT INTO notification_delivery
+                    (inbox_id, device_id, provider, channel, status, next_attempt_at)
+                VALUES (:inboxId, :deviceId, 'FCM', 'PUSH', 'PENDING',
+                        now() - interval '1 second')
+                """).param("inboxId", inboxId).param("deviceId", deviceId).update();
+
+        var inbox = new JdbcNotificationInboxStore(jdbcClient)
+                .findByUser(anonymousId, 10);
+        V2Delivery delivery = new V2DeliveryClaimer(
+                jdbcClient, 10, 5, Duration.ofMinutes(2),
+                Duration.ofSeconds(30), Duration.ofMinutes(30))
+                .claim().get(0);
+
+        assertThat(inbox).singleElement().satisfies(item -> {
+            assertThat(item.title()).isEqualTo("청계 10차 공고");
+            assertThat(item.body()).isEqualTo("청계 10차 공고 — 중구");
+        });
+        assertThat(delivery.title()).isEqualTo("청계 10차 공고");
+        assertThat(delivery.body()).isEqualTo("청계 10차 공고 — 중구");
+    }
+
+    @Test
+    void marginOnlyPendingAndExpiredClaimedDeliveriesAreCancelled() {
+        long deviceId = jdbcClient.sql("""
+                SELECT id FROM user_devices WHERE device_token='success-token'
+                """).query(Long.class).single();
+        for (int i = 0; i < 2; i++) {
+            long inboxId = jdbcClient.sql("""
+                    INSERT INTO notification_inbox
+                        (anonymous_id, dedup_key, title, body, link)
+                    VALUES (:anonymousId, :dedupKey, '안전마진 알림', '안전 마진 HIGH', '/')
+                    RETURNING id
+                    """)
+                    .param("anonymousId", anonymousId)
+                    .param("dedupKey", "legacy-margin-only-" + i)
+                    .query(Long.class).single();
+            jdbcClient.sql("""
+                    INSERT INTO notification_delivery
+                        (inbox_id, device_id, provider, channel, status, claim_token,
+                         claimed_by, claimed_at, lease_expires_at, next_attempt_at)
+                    VALUES (:inboxId, :deviceId, 'FCM', 'PUSH',
+                            CASE WHEN :claimed THEN 'CLAIMED' ELSE 'PENDING' END,
+                            CASE WHEN :claimed THEN gen_random_uuid() ELSE NULL END,
+                            CASE WHEN :claimed THEN 'old-worker' ELSE NULL END,
+                            CASE WHEN :claimed THEN now() - interval '3 minutes' ELSE NULL END,
+                            CASE WHEN :claimed THEN now() - interval '1 minute' ELSE NULL END,
+                            now() - interval '1 second')
+                    """)
+                    .param("inboxId", inboxId)
+                    .param("deviceId", deviceId)
+                    .param("claimed", i == 1)
+                    .update();
+        }
+
+        V2DeliveryClaimer claimer = new V2DeliveryClaimer(
+                jdbcClient, 10, 5, Duration.ofMinutes(2),
+                Duration.ofSeconds(30), Duration.ofMinutes(30));
+
+        assertThat(claimer.claim()).isEmpty();
+        assertThat(jdbcClient.sql("""
+                SELECT status, last_failure_code FROM notification_delivery ORDER BY id
+                """).query((rs, rowNum) ->
+                        rs.getString("status") + ":" + rs.getString("last_failure_code"))
+                .list()).containsExactly(
+                        "CANCELLED:LEGACY_MARGIN_ONLY",
+                        "CANCELLED:LEGACY_MARGIN_ONLY");
+    }
+
+    @Test
     void digestUsesCompletedSequenceRangeAndCreatesOneUserDeliverySet() {
         jdbcClient.sql("""
                 UPDATE user_preferences
@@ -226,7 +306,7 @@ class V2NotificationFlowPostgresTest extends PostgresIntegrationTestSupport {
         fanoutService.runOnce();
         V2DigestService digestService = new V2DigestService(
                 jdbcClient,
-                new NotificationDispatcher(jdbcClient, new SafetyMarginService(jdbcClient)),
+                new NotificationDispatcher(jdbcClient),
                 new ObjectMapper(),
                 new DataSourceTransactionManager(dataSource));
 

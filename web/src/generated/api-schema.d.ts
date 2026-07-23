@@ -295,6 +295,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        "Cache-Control": components["headers"]["LegacyMarginCacheControl"];
+                        Deprecation: components["headers"]["LegacyMarginDeprecation"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -512,6 +514,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        "Cache-Control": components["headers"]["LegacyMarginCacheControl"];
+                        Deprecation: components["headers"]["LegacyMarginDeprecation"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -558,7 +562,10 @@ export interface paths {
                     supplyCountMin?: number;
                     /** @description 총 모집 세대수 상한(이하) */
                     supplyCountMax?: number;
-                    /** @description 안전마진 등급 필터(F1/F4). 등급은 조회 시 계산되므로 후보 500건 캡 내에서 걸러짐 */
+                    /**
+                     * @deprecated
+                     * @description legacy 안전마진 등급 필터. HIGH/MID/LOW만 요청하면 0건이고 UNAVAILABLE 포함 시 나머지 조건에 맞는 SALE 공고를 반환한다.
+                     */
                     marginGrades?: ("HIGH" | "MID" | "LOW" | "UNAVAILABLE")[];
                     /** @description 접수 상태(F1). OPEN=접수중 · UPCOMING=접수 예정 · CLOSED=마감 */
                     status?: "OPEN" | "UPCOMING" | "CLOSED";
@@ -576,6 +583,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        "Cache-Control": components["headers"]["LegacyMarginCacheControl"];
+                        Deprecation: components["headers"]["LegacyMarginDeprecation"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -615,6 +624,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        "Cache-Control": components["headers"]["LegacyMarginCacheControl"];
+                        Deprecation: components["headers"]["LegacyMarginDeprecation"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1647,7 +1658,7 @@ export interface components {
             lastCollectedAt?: string;
             disclaimer?: string;
         };
-        /** @description W1/M2 히어로 카드 — refId 공고 딥링크·안전마진 칩(매매형)·보증금/발표일 칩(임대형) */
+        /** @description W1/M2 히어로 카드 — refId 공고 딥링크·분양가상한제(매매형)·보증금/발표일 칩(임대형) */
         UrgentEvent: {
             /** Format: int64 */
             eventId?: number;
@@ -1671,11 +1682,21 @@ export interface components {
             sourceName?: string | null;
             supplyType?: string | null;
             priceCap?: boolean | null;
-            /** @description 대표 안전마진 등급 (HIGH/MID/LOW/UNAVAILABLE) */
+            /**
+             * @deprecated
+             * @description legacy 안전마진 등급. Phase 0부터 항상 null
+             */
             marginGrade?: string | null;
-            /** @description 최고 마진 주택형 (예 084.9842A) */
+            /**
+             * @deprecated
+             * @description legacy 최고 마진 주택형. Phase 0부터 항상 null
+             */
             marginHouseType?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @deprecated
+             * @description legacy 안전마진 금액. Phase 0부터 항상 null
+             */
             marginManwon?: number | null;
             /**
              * Format: int64
@@ -1919,13 +1940,21 @@ export interface components {
             supplyType?: "PRIVATE_SALE" | "UNRANKED" | "OFFICETEL" | "PUBLIC_SALE" | "HAPPY_HOUSE" | "NATIONAL_RENTAL" | "PURCHASE_RENTAL" | "JEONSE_RENTAL" | "YOUTH_SAFE_HOUSE" | "LONG_TERM_JEONSE" | null;
             sourceName?: string | null;
             sourceUrl?: string | null;
-            /** @enum {string|null} */
+            /**
+             * @deprecated
+             * @description legacy 안전마진 등급. Phase 0부터 항상 null
+             * @enum {string|null}
+             */
             marginGrade?: "HIGH" | "MID" | "LOW" | "UNAVAILABLE" | null;
             priceCap?: boolean | null;
             unranked?: boolean | null;
             /** @description RATE_DECISION 카드 「현재 N%」 — 최신 BASE_RATE 스냅샷 */
             currentRate?: number | null;
         };
+        /**
+         * @deprecated
+         * @description legacy 안전마진 단위 결과. Phase 0부터 공개 응답에 직렬화하지 않는다.
+         */
         UnitMargin: {
             houseType?: string | null;
             areaM2?: number | null;
@@ -1941,6 +1970,10 @@ export interface components {
             /** Format: int64 */
             sampleCount?: number;
         };
+        /**
+         * @deprecated
+         * @description legacy 안전마진 결과. Phase 0부터 공고 상세의 margin은 항상 null이다.
+         */
         AnnouncementMargin: {
             /** Format: int64 */
             announcementId?: number;
@@ -2025,13 +2058,21 @@ export interface components {
             sourceName?: string;
             sourceUrl?: string | null;
             /**
-             * @description 대표 안전마진 등급(W2/M3 목록 컬럼) — 분석 불가 시 null
+             * @deprecated
+             * @description legacy 안전마진 등급. Phase 0부터 항상 null
              * @enum {string|null}
              */
             marginGrade?: "HIGH" | "MID" | "LOW" | "UNAVAILABLE" | null;
-            /** @description 최고 마진 주택형 (M3 카드 「59A +1.7억」) */
+            /**
+             * @deprecated
+             * @description legacy 최고 마진 주택형. Phase 0부터 항상 null
+             */
             marginHouseType?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @deprecated
+             * @description legacy 안전마진 금액. Phase 0부터 항상 null
+             */
             marginManwon?: number | null;
             /** @description 분양가상한제 (W2 서브라인) */
             priceCap?: boolean | null;
@@ -2074,6 +2115,10 @@ export interface components {
             collectedAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /**
+             * @deprecated
+             * @description legacy 안전마진 상세. Phase 0부터 항상 null
+             */
             margin?: components["schemas"]["AnnouncementMargin"] | null;
             schedules?: components["schemas"]["AnnouncementSchedule"][];
             sites?: components["schemas"]["AnnouncementSite"][];
@@ -2317,7 +2362,12 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Phase 0 동안 legacy 안전마진 값의 재사용을 막는다. */
+        LegacyMarginCacheControl: "no-store";
+        /** @description 응답에 deprecated legacy 안전마진 필드가 포함되어 있음을 알린다. */
+        LegacyMarginDeprecation: "true";
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;

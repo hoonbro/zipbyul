@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronLeft, FileWarning } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, DdayBadge, ErrorState, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
-import { SUPPLY_TYPE_LABELS } from '../lib/constants'
+import { PRESENTATION_TYPE_LABELS, SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncement } from '../lib/hooks'
+import type { AnnouncementOffering, AnnouncementSite } from '../lib/types'
 
 function ddayOf(iso: string | null): number | null {
   if (!iso) return null
@@ -32,6 +33,141 @@ function SummaryPill({ label, children }: { label: string; children: ReactNode }
       <p className="text-[11px] font-bold text-muted">{label}</p>
       <div className="mt-2 min-h-6">{children}</div>
     </div>
+  )
+}
+
+/** 원 단위 금액 → 억/만 표기 (예: 45_000_000 → 4,500만 / 1_180_000_000 → 11억 8,000만). */
+function formatWon(won: number): string {
+  const manwon = Math.round(won / 10_000)
+  if (manwon < 10_000) return `${manwon.toLocaleString()}만`
+  const eok = Math.floor(manwon / 10_000)
+  const rest = manwon % 10_000
+  return rest === 0 ? `${eok}억` : `${eok}억 ${rest.toLocaleString()}만`
+}
+
+/** 최소~최대 금액 요약 (같으면 단일 값). */
+function wonRange(min: number | null, max: number | null): string | null {
+  if (min == null && max == null) return null
+  if (min != null && max != null && min !== max) return `${formatWon(min)}~${formatWon(max)}`
+  return formatWon((min ?? max)!)
+}
+
+/** W3 「주택형 59·84」 — 오퍼링 주택형의 전용면적 숫자 부분을 중복 없이 요약. */
+function houseTypeSummary(sites: AnnouncementSite[]): string | null {
+  const names = sites.flatMap((s) => s.offerings.map((o) => o.houseType)).filter((t): t is string => !!t)
+  const keys = [...new Set(names.map((n) => /^\d+/.exec(n)?.[0] ?? n))]
+  if (keys.length === 0) return null
+  return keys.length > 4 ? `${keys.slice(0, 4).join('·')} 외 ${keys.length - 4}` : keys.join('·')
+}
+
+const SITE_KIND_LABELS: Record<AnnouncementSite['siteKind'], string> = {
+  COMPLEX: '단지',
+  PROPERTY: '개별 물건',
+}
+
+/** 사이트별 주택형·공급조건 표 — 보증금/월임대료 컬럼은 값이 있을 때만 노출(B2 표 구조). */
+function OfferingTable({ offerings }: { offerings: AnnouncementOffering[] }) {
+  const hasArea = offerings.some((o) => o.areaM2 != null)
+  const hasCount = offerings.some((o) => (o.supplyCount ?? o.totalCount) != null)
+  const hasDeposit = offerings.some((o) => o.depositMinWon != null || o.depositMaxWon != null)
+  const hasRent = offerings.some((o) => o.monthlyRentMinWon != null || o.monthlyRentMaxWon != null)
+  const columns = [
+    'minmax(48px,auto)',
+    ...(hasArea ? ['1fr'] : []),
+    ...(hasCount ? ['1fr'] : []),
+    ...(hasDeposit ? ['1.4fr'] : []),
+    ...(hasRent ? ['1fr'] : []),
+  ].join(' ')
+  return (
+    <div className="mt-3">
+      <div
+        className="grid gap-2 pb-1.5 text-[11px] font-bold text-muted"
+        style={{ gridTemplateColumns: columns }}
+      >
+        <span>주택형</span>
+        {hasArea && <span className="text-right">전용</span>}
+        {hasCount && <span className="text-right">세대</span>}
+        {hasDeposit && <span className="text-right">보증금</span>}
+        {hasRent && <span className="text-right">월임대료</span>}
+      </div>
+      {offerings.map((o) => (
+        <div
+          key={o.id}
+          className="grid items-center gap-2 border-t border-line py-2 font-mono text-xs font-medium text-ink"
+          style={{ gridTemplateColumns: columns }}
+        >
+          <span className="truncate font-sans font-bold">{o.houseType ?? '—'}</span>
+          {hasArea && (
+            <span className="text-right text-muted">{o.areaM2 != null ? `${o.areaM2}㎡` : '—'}</span>
+          )}
+          {hasCount && (
+            <span className="text-right">
+              {(o.supplyCount ?? o.totalCount) != null ? (o.supplyCount ?? o.totalCount)!.toLocaleString() : '—'}
+            </span>
+          )}
+          {hasDeposit && <span className="text-right">{wonRange(o.depositMinWon, o.depositMaxWon) ?? '—'}</span>}
+          {hasRent && (
+            <span className="text-right">{wonRange(o.monthlyRentMinWon, o.monthlyRentMaxWon) ?? '—'}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const VISIBLE_SITES = 6
+
+/** 공급 위치·주택형 — 다단지(COMPLEX 복수)·산재형(PROPERTY 목록) 공통 렌더. */
+function SiteSection({ sites }: { sites: AnnouncementSite[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const complexCount = sites.filter((s) => s.siteKind === 'COMPLEX').length
+  const propertyCount = sites.length - complexCount
+  const visible = expanded ? sites : sites.slice(0, VISIBLE_SITES)
+  return (
+    <section>
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="text-base font-extrabold">공급 위치·주택형</h2>
+        {sites.length > 1 && (
+          <span className="font-mono text-[11px] font-semibold text-faint">
+            {[
+              complexCount > 0 ? `단지 ${complexCount}` : null,
+              propertyCount > 0 ? `개별 물건 ${propertyCount}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        )}
+      </div>
+      <ul className="flex flex-col gap-2.5">
+        {visible.map((site) => (
+          <li key={site.id} className="rounded-card border border-line-card bg-surface px-4 py-3.5">
+            <div className="flex items-center gap-2">
+              <TagBadge color={site.siteKind === 'COMPLEX' ? 'var(--color-lime)' : 'var(--color-muted)'}>
+                {SITE_KIND_LABELS[site.siteKind]}
+              </TagBadge>
+              <span className="min-w-0 truncate text-sm font-extrabold text-ink">
+                {site.name ?? site.address ?? '위치 미상'}
+              </span>
+            </div>
+            {(site.address || site.regionName) && (
+              <p className="mt-1 truncate text-[11px] text-faint">
+                {site.address ?? [site.regionName, site.dongName].filter(Boolean).join(' ')}
+              </p>
+            )}
+            {site.offerings.length > 0 && <OfferingTable offerings={site.offerings} />}
+          </li>
+        ))}
+      </ul>
+      {!expanded && sites.length > VISIBLE_SITES && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="mt-2.5 w-full rounded-inner border border-dashed border-line-input py-2.5 text-xs font-bold text-faint transition hover:bg-surface-2"
+        >
+          전체 {sites.length}곳 모두 보기
+        </button>
+      )}
+    </section>
   )
 }
 
@@ -118,6 +254,9 @@ export default function AnnouncementDetail() {
     { label: '계약', date: data.contractDate },
   ]
   const next = nextSchedule(schedule)
+  const sites = data.sites ?? []
+  const houseTypes = houseTypeSummary(sites)
+  const rental = data.presentationType === 'COMPLEX_RENTAL' || data.presentationType === 'SCATTERED_RENTAL'
 
   return (
     <div className="flex flex-col gap-5">
@@ -130,7 +269,14 @@ export default function AnnouncementDetail() {
           <TagBadge color="var(--color-live)">
             {SUPPLY_TYPE_LABELS[data.supplyType ?? ''] ?? data.supplyType ?? '기타'}
           </TagBadge>
-          {data.regionName && <span className="text-xs text-muted">{data.regionName}</span>}
+          {rental && (
+            <TagBadge color="var(--color-muted)">{PRESENTATION_TYPE_LABELS[data.presentationType]}</TagBadge>
+          )}
+          {data.regionName && (
+            <span className="text-xs text-muted">
+              {data.regions?.length > 1 ? `${data.regionName} 외 ${data.regions.length - 1}곳` : data.regionName}
+            </span>
+          )}
         </div>
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight">{data.title ?? '(제목 없음)'}</h1>
         <p className="mt-1.5 text-[13px] text-muted">{data.sourceName}</p>
@@ -161,8 +307,37 @@ export default function AnnouncementDetail() {
         </SummaryPill>
       </section>
 
+      {/* W3 핵심 정보 카드 — 공급 세대·주택형·임대 조건 (있는 것만) */}
+      {(data.totalSupplyCount != null || houseTypes || (rental && data.minDepositWon != null)) && (
+        <section className="grid gap-2.5 sm:grid-cols-3">
+          {data.totalSupplyCount != null && (
+            <SummaryPill label="공급 세대">
+              <span className="font-mono text-base font-bold text-ink">
+                {data.totalSupplyCount.toLocaleString()}세대
+              </span>
+            </SummaryPill>
+          )}
+          {houseTypes && (
+            <SummaryPill label="주택형">
+              <span className="font-mono text-base font-bold text-ink">{houseTypes}</span>
+            </SummaryPill>
+          )}
+          {rental && data.minDepositWon != null && (
+            <SummaryPill label="임대 조건 (최소)">
+              <span className="font-mono text-base font-bold text-ink">
+                {formatWon(data.minDepositWon)}
+                {data.minMonthlyRentWon != null && (
+                  <span className="text-muted"> / 월 {formatWon(data.minMonthlyRentWon)}</span>
+                )}
+              </span>
+            </SummaryPill>
+          )}
+        </section>
+      )}
+
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
+          {sites.length > 0 && <SiteSection sites={sites} />}
           {data.summary && Object.keys(data.summary).length > 0 && (
             <dl className="rounded-card border border-line-card bg-surface px-4">
               {Object.entries(data.summary).map(([k, v], i, arr) => (

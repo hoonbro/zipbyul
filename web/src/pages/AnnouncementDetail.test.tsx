@@ -1,49 +1,151 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import type { AnnouncementDetail as AnnouncementDetailData } from '../lib/types'
 import AnnouncementDetail from './AnnouncementDetail'
 
 const state = vi.hoisted(() => ({
   refetch: vi.fn(),
+  data: null as unknown,
 }))
 
 vi.mock('../lib/hooks', () => ({
   useAnnouncement: () => ({
-    data: {
-      id: 26341,
-      pblancNo: '0000061128',
-      title: '역곡지구 하우스토리 입주자모집공고',
-      supplyType: 'PUBLIC_SALE',
-      regionName: '부천시',
-      applyStart: '2026-07-10',
-      applyEnd: '2026-07-23',
-      winnerAnnounceDate: null,
-      contractDate: null,
-      sourceName: 'LH 분양임대공고',
-      sourceUrl: null,
-      priceCap: true,
-      summary: {},
-      margin: null,
-    },
+    data: state.data,
     isLoading: false,
     isError: false,
     refetch: state.refetch,
   }),
 }))
 
+const base: AnnouncementDetailData = {
+  id: 26341,
+  pblancNo: '0000061128',
+  title: '역곡지구 하우스토리 입주자모집공고',
+  supplyType: 'PUBLIC_SALE',
+  regionName: '부천시',
+  applyStart: '2026-07-10',
+  applyEnd: '2026-07-23',
+  winnerAnnounceDate: null,
+  contractDate: null,
+  sourceName: 'LH 분양임대공고',
+  sourceUrl: null,
+  marginGrade: null,
+  marginHouseType: null,
+  marginManwon: null,
+  priceCap: true,
+  presentationType: 'SALE',
+  regions: ['부천시'],
+  siteCount: 0,
+  totalSupplyCount: null,
+  minDepositWon: null,
+  minMonthlyRentWon: null,
+  bjdCode: null,
+  summary: {},
+  collectedAt: '2026-07-23T07:40:00+09:00',
+  updatedAt: '2026-07-23T07:40:00+09:00',
+  margin: null,
+  sites: [],
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/announcements/26341']}>
+      <Routes>
+        <Route path="/announcements/:id" element={<AnnouncementDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
 describe('AnnouncementDetail', () => {
   it('legacy 안전마진 영역을 렌더링하지 않고 원천 특징만 표시한다', () => {
-    render(
-      <MemoryRouter initialEntries={['/announcements/26341']}>
-        <Routes>
-          <Route path="/announcements/:id" element={<AnnouncementDetail />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    state.data = base
+    renderPage()
 
     expect(screen.queryByText('안전마진')).not.toBeInTheDocument()
     expect(screen.getByText('분양가상한제')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+  })
+
+  it('다단지 임대 공고의 사이트·주택형·임대 조건을 렌더링한다', () => {
+    state.data = {
+      ...base,
+      supplyType: 'PURCHASE_RENTAL',
+      presentationType: 'SCATTERED_RENTAL',
+      regionName: '마포구',
+      regions: ['마포구', '은평구'],
+      siteCount: 2,
+      totalSupplyCount: 70,
+      minDepositWon: 45_000_000,
+      minMonthlyRentWon: 320_000,
+      sites: [
+        {
+          id: 1,
+          siteKind: 'COMPLEX',
+          name: '강동 행복주택',
+          address: '서울특별시 강동구 천호동 123',
+          regionName: '강동구',
+          dongName: '천호동',
+          offerings: [
+            {
+              id: 11,
+              targetGroup: 'YOUTH',
+              houseType: '17A',
+              areaM2: 17,
+              totalCount: 60,
+              supplyCount: 48,
+              waitlistCount: null,
+              depositMinWon: 45_000_000,
+              depositMaxWon: null,
+              monthlyRentMinWon: 320_000,
+              monthlyRentMaxWon: null,
+              termsText: null,
+            },
+            {
+              id: 12,
+              targetGroup: 'YOUTH',
+              houseType: '29B',
+              areaM2: 29.9,
+              totalCount: 22,
+              supplyCount: 22,
+              waitlistCount: null,
+              depositMinWon: 72_000_000,
+              depositMaxWon: null,
+              monthlyRentMinWon: 480_000,
+              monthlyRentMaxWon: null,
+              termsText: null,
+            },
+          ],
+        },
+        {
+          id: 2,
+          siteKind: 'PROPERTY',
+          name: '마포 다가구',
+          address: '서울특별시 마포구 아현동 45',
+          regionName: '마포구',
+          dongName: '아현동',
+          offerings: [],
+        },
+      ],
+    } satisfies AnnouncementDetailData
+    renderPage()
+
+    // 헤더: 매물유형 뱃지 + 복수 지역 표기
+    expect(screen.getByText('매입·전세임대')).toBeInTheDocument()
+    expect(screen.getByText('마포구 외 1곳')).toBeInTheDocument()
+
+    // W3 핵심 정보 카드
+    expect(screen.getByText('70세대')).toBeInTheDocument()
+    expect(screen.getByText('17·29')).toBeInTheDocument()
+
+    // 사이트 섹션: 단지·개별 물건 카운트와 오퍼링 표
+    expect(screen.getByText('공급 위치·주택형')).toBeInTheDocument()
+    expect(screen.getByText('단지 1 · 개별 물건 1')).toBeInTheDocument()
+    expect(screen.getByText('강동 행복주택')).toBeInTheDocument()
+    expect(screen.getByText('17A')).toBeInTheDocument()
+    expect(screen.getByText('7,200만')).toBeInTheDocument()
+    expect(screen.getByText('48만')).toBeInTheDocument()
   })
 })

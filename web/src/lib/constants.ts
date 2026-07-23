@@ -75,6 +75,12 @@ export const SUPPLY_TYPE_LABELS: Record<string, string> = {
   LONG_TERM_JEONSE: '장기전세',
 }
 
+export const PRESENTATION_TYPE_LABELS: Record<string, string> = {
+  SALE: '분양',
+  COMPLEX_RENTAL: '단지형 임대',
+  SCATTERED_RENTAL: '매입·전세임대',
+}
+
 /** 공고 목록 필터에 노출할 공급유형. */
 export const ANNOUNCEMENT_SUPPLY_FILTERS = [
   'PRIVATE_SALE',

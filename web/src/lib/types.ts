@@ -252,6 +252,37 @@ export interface AnnouncementSummary {
   marginHouseType: string | null
   marginManwon: number | null
   priceCap: boolean | null
+  presentationType: 'SALE' | 'COMPLEX_RENTAL' | 'SCATTERED_RENTAL'
+  regions: string[]
+  siteCount: number
+  totalSupplyCount: number | null
+  minDepositWon: number | null
+  minMonthlyRentWon: number | null
+}
+
+export interface AnnouncementOffering {
+  id: number
+  targetGroup: string | null
+  houseType: string | null
+  areaM2: number | null
+  totalCount: number | null
+  supplyCount: number | null
+  waitlistCount: number | null
+  depositMinWon: number | null
+  depositMaxWon: number | null
+  monthlyRentMinWon: number | null
+  monthlyRentMaxWon: number | null
+  termsText: string | null
+}
+
+export interface AnnouncementSite {
+  id: number
+  siteKind: 'COMPLEX' | 'PROPERTY'
+  name: string | null
+  address: string | null
+  regionName: string | null
+  dongName: string | null
+  offerings: AnnouncementOffering[]
 }
 
 export interface AnnouncementList {
@@ -268,6 +299,7 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   collectedAt: string
   updatedAt: string
   margin: AnnouncementMargin | null
+  sites: AnnouncementSite[]
 }
 
 export interface SourceStatusItem {

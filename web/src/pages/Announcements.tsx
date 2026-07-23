@@ -15,7 +15,7 @@ import {
   TagBadge,
   Toggle,
 } from '../components/ui'
-import { ANNOUNCEMENT_SUPPLY_FILTERS, SUPPLY_TYPE_LABELS } from '../lib/constants'
+import { ANNOUNCEMENT_SUPPLY_FILTERS, PRESENTATION_TYPE_LABELS, SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncements, useRegionGroups, type AnnouncementParams, type RegionScope } from '../lib/hooks'
 
 const SIZE = 20
@@ -31,11 +31,10 @@ const QUICK_SUPPLY_TYPES = ['PRIVATE_SALE', 'UNRANKED', 'HAPPY_HOUSE', 'PURCHASE
 
 const STATUS_LABELS: Record<string, string> = { OPEN: '접수중', UPCOMING: '접수 예정', CLOSED: '마감' }
 
-const PRESENTATION_TYPES = [
-  { value: 'SALE', label: '분양' },
-  { value: 'COMPLEX_RENTAL', label: '단지형 임대' },
-  { value: 'SCATTERED_RENTAL', label: '매입·전세임대' },
-] as const
+const PRESENTATION_TYPES = (['SALE', 'COMPLEX_RENTAL', 'SCATTERED_RENTAL'] as const).map((value) => ({
+  value,
+  label: PRESENTATION_TYPE_LABELS[value],
+}))
 
 const SUPPLY_COUNT_RANGES = [
   { label: '50세대 미만', min: null, max: 49 },

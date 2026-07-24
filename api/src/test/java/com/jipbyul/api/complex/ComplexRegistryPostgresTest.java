@@ -140,6 +140,31 @@ class ComplexRegistryPostgresTest extends PostgresIntegrationTestSupport {
         assertThat(detail.announcements()).extracting(a -> a.id()).containsExactly(openId);
     }
 
+    @Test
+    void detailFallsBackToSiteWhenComplexHasNoTransactions() {
+        // 실거래가 전혀 없는 단지지만 진행중 공고가 사이트로 매칭됨(신축 행복주택 시나리오)
+        long annId = insertAnnouncement("SITE-NOTX", "무실거래 신축 공고", LocalDate.of(2026, 8, 30));
+        jdbcClient.sql("""
+                INSERT INTO announcement_site
+                    (announcement_id, site_kind, name, gu_name, dong_name, complex_norm, dedup_hash)
+                VALUES (:aid, 'COMPLEX', '신축 행복주택 단지', '공고구', '신축동', '신축행복주택단지', :hash)
+                ON CONFLICT (dedup_hash) DO NOTHING
+                """)
+                .param("aid", annId)
+                .param("hash", "site-notx-" + annId)
+                .update();
+
+        var detail = new JdbcComplexQueryStore(jdbcClient)
+                .detail("공고구", "신축행복주택단지", LocalDate.of(2026, 7, 23), 12, 6)
+                .orElseThrow();
+
+        assertThat(detail.displayName()).isEqualTo("신축 행복주택 단지");
+        assertThat(detail.dongName()).isEqualTo("신축동");
+        assertThat(detail.recentTransactionCount()).isZero();
+        assertThat(detail.bandSummary()).isEmpty();
+        assertThat(detail.announcements()).extracting(a -> a.id()).containsExactly(annId);
+    }
+
     private long insertAnnouncement(String ref, String title, LocalDate applyEnd) {
         return jdbcClient.sql("""
                 INSERT INTO housing_announcements

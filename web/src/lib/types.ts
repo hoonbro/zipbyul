@@ -285,6 +285,7 @@ export interface AnnouncementSite {
   address: string | null
   regionName: string | null
   dongName: string | null
+  complexNorm: string | null
   offerings: AnnouncementOffering[]
 }
 

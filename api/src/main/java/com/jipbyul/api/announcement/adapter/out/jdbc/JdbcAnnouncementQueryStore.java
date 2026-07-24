@@ -344,7 +344,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
 
     private List<AnnouncementSite> loadSites(long announcementId) {
         return jdbcClient.sql("""
-                SELECT id, site_kind, name, address, gu_name, dong_name
+                SELECT id, site_kind, name, address, gu_name, dong_name, complex_norm
                 FROM announcement_site
                 WHERE announcement_id=:id
                 ORDER BY gu_name NULLS LAST, name NULLS LAST, id
@@ -359,6 +359,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                             rs.getString("address"),
                             rs.getString("gu_name"),
                             rs.getString("dong_name"),
+                            rs.getString("complex_norm"),
                             loadOfferings(siteId));
                 })
                 .list();

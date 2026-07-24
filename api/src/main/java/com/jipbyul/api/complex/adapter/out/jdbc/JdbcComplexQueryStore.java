@@ -128,6 +128,23 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                 .list();
     }
 
+    /** 실거래 없는 단지의 fallback 표시 정보 — 매칭된 사이트에서 이름·법정동을 가져온다. */
+    private SiteHeader loadSiteHeader(String guName, String complexNorm) {
+        return jdbcClient.sql("""
+                SELECT (array_agg(name ORDER BY id DESC) FILTER (WHERE name IS NOT NULL))[1]
+                           AS name,
+                       (array_agg(dong_name ORDER BY id DESC) FILTER (WHERE dong_name IS NOT NULL))[1]
+                           AS dong_name
+                FROM announcement_site
+                WHERE gu_name = :gu AND complex_norm = :norm
+                """)
+                .param("gu", guName)
+                .param("norm", complexNorm)
+                .query((rs, rowNum) -> new SiteHeader(rs.getString("name"), rs.getString("dong_name")))
+                .optional()
+                .orElse(null);
+    }
+
     /** 단지 상세의 진행중·예정 공고 목록 — announcement_site 매칭(V48), 마감 임박순. */
     private List<ComplexSearchItem.ActiveAnnouncement> loadAnnouncements(
             String guName, String complexNorm, LocalDate today) {
@@ -161,8 +178,21 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
             int trendMonths,
             int summaryMonths) {
         Header header = loadHeader(guName, complexNorm, today.minusMonths(summaryMonths));
+        List<ComplexSearchItem.ActiveAnnouncement> announcements =
+                loadAnnouncements(guName, complexNorm, today);
         if (header.count() == 0 || header.displayName() == null) {
-            return Optional.empty();
+            // 실거래가 없어도 진행중 공고로 매칭된 단지(신축 행복주택 등)는 최소 상세를 제공한다.
+            // 표시명은 실거래 대신 매칭된 announcement_site에서 가져온다.
+            if (announcements.isEmpty()) {
+                return Optional.empty();
+            }
+            SiteHeader site = loadSiteHeader(guName, complexNorm);
+            if (site == null || site.name() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new ComplexDetail(
+                    complexNorm, site.name(), guName, site.dongName(),
+                    null, null, 0L, List.of(), List.of(), announcements, List.of()));
         }
         List<TrendPoint> saleTrend =
                 loadSaleTrend(guName, complexNorm, today, trendMonths);
@@ -178,7 +208,7 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
                 header.recentCount(),
                 saleTrend,
                 bandSummary,
-                loadAnnouncements(guName, complexNorm, today),
+                announcements,
                 List.of()));
     }
 
@@ -301,4 +331,6 @@ public class JdbcComplexQueryStore implements ComplexQueryStore {
             Integer householdCount,
             long count,
             long recentCount) {}
+
+    private record SiteHeader(String name, String dongName) {}
 }

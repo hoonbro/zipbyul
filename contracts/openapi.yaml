@@ -492,6 +492,7 @@ components:
         address: { type: [string, 'null'] }
         regionName: { type: [string, 'null'] }
         dongName: { type: [string, 'null'] }
+        complexNorm: { type: [string, 'null'], description: 결합된 단지 정규화명(COMPLEX만, 단지 상세 딥링크용) }
         offerings: { type: array, items: { $ref: '#/components/schemas/AnnouncementOffering' } }
 
     AnnouncementAttachment:

@@ -89,6 +89,7 @@ describe('AnnouncementDetail', () => {
           address: '서울특별시 강동구 천호동 123',
           regionName: '강동구',
           dongName: '천호동',
+          complexNorm: '강동행복주택',
           offerings: [
             {
               id: 11,
@@ -127,6 +128,7 @@ describe('AnnouncementDetail', () => {
           address: '서울특별시 마포구 아현동 45',
           regionName: '마포구',
           dongName: '아현동',
+          complexNorm: null,
           offerings: [],
         },
       ],

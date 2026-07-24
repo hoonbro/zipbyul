@@ -9,4 +9,5 @@ public record AnnouncementSite(
         String address,
         String regionName,
         String dongName,
+        String complexNorm,
         List<AnnouncementOffering> offerings) {}

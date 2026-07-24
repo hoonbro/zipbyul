@@ -164,24 +164,37 @@ function SiteSection({ sites }: { sites: AnnouncementSite[] }) {
         )}
       </div>
       <ul className="flex flex-col gap-2.5">
-        {visible.map((site) => (
-          <li key={site.id} className="rounded-card border border-line-card bg-surface px-4 py-3.5">
-            <div className="flex items-center gap-2">
-              <TagBadge color={site.siteKind === 'COMPLEX' ? 'var(--color-lime)' : 'var(--color-muted)'}>
-                {SITE_KIND_LABELS[site.siteKind]}
-              </TagBadge>
-              <span className="min-w-0 truncate text-sm font-extrabold text-ink">
-                {site.name ?? site.address ?? '위치 미상'}
-              </span>
-            </div>
-            {(site.address || site.regionName) && (
-              <p className="mt-1 truncate text-[11px] text-faint">
-                {site.address ?? [site.regionName, site.dongName].filter(Boolean).join(' ')}
-              </p>
-            )}
-            {site.offerings.length > 0 && <OfferingTable offerings={site.offerings} />}
-          </li>
-        ))}
+        {visible.map((site) => {
+          const complexLink =
+            site.siteKind === 'COMPLEX' && site.complexNorm && site.regionName
+              ? `/complex?gu=${encodeURIComponent(site.regionName)}&norm=${encodeURIComponent(site.complexNorm)}&name=${encodeURIComponent(site.name ?? '')}`
+              : null
+          return (
+            <li key={site.id} className="rounded-card border border-line-card bg-surface px-4 py-3.5">
+              <div className="flex items-center gap-2">
+                <TagBadge color={site.siteKind === 'COMPLEX' ? 'var(--color-lime)' : 'var(--color-muted)'}>
+                  {SITE_KIND_LABELS[site.siteKind]}
+                </TagBadge>
+                {complexLink ? (
+                  <Link to={complexLink} className="flex min-w-0 items-center gap-1 text-sm font-extrabold text-ink hover:text-lime">
+                    <span className="truncate">{site.name ?? site.address ?? '위치 미상'}</span>
+                    <span className="shrink-0 text-faint">›</span>
+                  </Link>
+                ) : (
+                  <span className="min-w-0 truncate text-sm font-extrabold text-ink">
+                    {site.name ?? site.address ?? '위치 미상'}
+                  </span>
+                )}
+              </div>
+              {(site.address || site.regionName) && (
+                <p className="mt-1 truncate text-[11px] text-faint">
+                  {site.address ?? [site.regionName, site.dongName].filter(Boolean).join(' ')}
+                </p>
+              )}
+              {site.offerings.length > 0 && <OfferingTable offerings={site.offerings} />}
+            </li>
+          )
+        })}
       </ul>
       {!expanded && sites.length > VISIBLE_SITES && (
         <button

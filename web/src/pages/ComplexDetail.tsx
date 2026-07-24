@@ -123,6 +123,8 @@ export default function ComplexDetail() {
   const recent = activeBand
     ? data.recentTransactions.filter((t) => bandOf(t.areaM2) === activeBand)
     : data.recentTransactions
+  // 실거래가 전혀 없는 단지(공고로만 매칭된 신축 등)는 시세·평형 섹션 대신 안내를 보여준다.
+  const hasMarketData = data.recentTransactionCount > 0 || data.bandSummary.length > 0
 
   return (
     <div className="flex flex-col gap-5">
@@ -145,6 +147,13 @@ export default function ComplexDetail() {
 
       {data.announcements.length > 0 && <ComplexAnnouncements items={data.announcements} />}
 
+      {!hasMarketData && (
+        <p className="rounded-card border border-line-card bg-surface px-4 py-5 text-[13px] leading-relaxed text-muted">
+          아직 이 단지의 실거래가 없어 시세·평형 정보는 준비 중이에요.
+          {data.announcements.length > 0 && ' 위 진행중 공고에서 공급 정보를 확인해 보세요.'}
+        </p>
+      )}
+
       {bands.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {bands.map((b) => (
@@ -155,6 +164,7 @@ export default function ComplexDetail() {
         </div>
       )}
 
+      {hasMarketData && (
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
         {/* 평형대 요약 — 전 평형대 병렬 카드 + 표본 수 (활성 밴드 강조) */}
         <section className="flex flex-col gap-2.5">
@@ -212,8 +222,10 @@ export default function ComplexDetail() {
           <p className="mt-2 text-[11px] text-faint">단위: 억원 · 월별 중위가 · 표본 적은 달은 직전 값 유지</p>
         </section>
       </div>
+      )}
 
       {/* 최근 거래 */}
+      {hasMarketData && (
       <section>
         <h2 className="mb-3 text-base font-extrabold tracking-tight">최근 거래</h2>
         {recent.length === 0 ? (
@@ -226,6 +238,7 @@ export default function ComplexDetail() {
           </ul>
         )}
       </section>
+      )}
     </div>
   )
 }

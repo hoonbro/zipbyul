@@ -52,6 +52,26 @@
   </section>
 
   <section class="primary">
+    <h2><span class="badge">P2</span>단지 신원 crosswalk 수동 검증
+      <span id="crosswalkMeta" class="muted hint">DATA-03 · 공고↔공식 단지 매칭 승인</span>
+      <button class="ghost right" id="refreshCrosswalk">새로고침</button>
+    </h2>
+    <p class="muted hint">
+      주소·좌표·거리·사용승인일·세대수를 확인하고 같은 실체이면 <b>승인</b>, 아니면 <b>반려</b>합니다.
+      승인된 crosswalk가 있어야 완료주택 분류·SHADOW 계산이 진행됩니다.
+    </p>
+    <label class="muted hint">검토자
+      <input id="crosswalkReviewer" type="text" class="input-medium" placeholder="이름/식별자" />
+    </label>
+    <div class="table-scroll">
+      <table id="crosswalkCandidates"><thead><tr>
+        <th>공고(사업)</th><th>project 주소</th><th>complex 주소</th><th>거리</th>
+        <th>사용승인</th><th>세대수</th><th>입주예정</th><th>검증</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="primary">
     <h2><span class="badge">B1</span>백오피스 · 수동 수집 실행</h2>
     <div class="row">
       <span class="muted">수집 실행:</span>

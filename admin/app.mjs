@@ -230,6 +230,30 @@ export function renderShadowComparableRows(tbody, rows) {
   )));
 }
 
+export function renderCrosswalkRows(tbody, rows, onReview) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const decide = (decision) => {
+      const button = document.createElement('button');
+      button.className = decision === 'VERIFIED' ? 'primary' : 'ghost';
+      button.textContent = decision === 'VERIFIED' ? '승인' : '반려';
+      button.addEventListener('click', () => onReview(item, decision));
+      return button;
+    };
+    const actions = document.createElement('td');
+    actions.append(decide('VERIFIED'), decide('REJECTED'));
+    return row(
+      textCell(item.projectLabel || '(제목 없음)'),
+      textCell(item.projectAddress, 'muted'),
+      textCell(item.complexAddress, 'muted'),
+      textCell(item.distanceMeters == null ? '—' : `${fmtNumber(item.distanceMeters)}m`),
+      textCell(item.approvalDate),
+      textCell(fmtNumber(item.householdCount)),
+      textCell(item.plannedMoveInYm),
+      actions,
+    );
+  }));
+}
+
 function initialize() {
   const $ = (selector) => document.querySelector(selector);
   const message = $('#msg');
@@ -306,6 +330,44 @@ function initialize() {
         : '현재 계산 대상 없음';
     } catch (error) {
       note('SHADOW 결과 로드 실패: ' + error.message);
+    }
+  }
+
+  async function loadCrosswalkCandidates() {
+    try {
+      const rows = await api('/internal/margin/crosswalk/candidates?limit=50');
+      renderCrosswalkRows($('#crosswalkCandidates tbody'), rows, reviewCrosswalk);
+      $('#crosswalkMeta').textContent = rows.length
+        ? `검증 대기 ${rows.length}건 · DATA-03`
+        : '검증 대기 없음';
+    } catch (error) {
+      note('crosswalk 후보 로드 실패: ' + error.message);
+    }
+  }
+
+  async function reviewCrosswalk(item, decision) {
+    const label = decision === 'VERIFIED' ? '승인' : '반려';
+    const reason = window.prompt(`${label} 근거를 입력하세요 (예: 주소·좌표 일치, 사용승인 ${item.approvalDate ?? ''})`);
+    if (reason == null || !reason.trim()) {
+      note('검토 근거가 필요합니다.');
+      return;
+    }
+    try {
+      const result = await api('/internal/margin/crosswalk/review', {
+        method: 'POST',
+        body: {
+          projectId: item.projectId,
+          complexId: item.complexId,
+          expectedRevisionId: item.revisionId,
+          decision,
+          reason: reason.trim(),
+          reviewer: $('#crosswalkReviewer').value.trim() || undefined,
+        },
+      });
+      note(`crosswalk ${label} 커맨드 #${result.commandId} (${result.status}) — collector가 곧 적용`, true);
+      await loadCrosswalkCandidates();
+    } catch (error) {
+      note(`crosswalk ${label} 실패: ` + error.message);
     }
   }
 
@@ -424,10 +486,11 @@ function initialize() {
     sessionStorage.setItem(TOKEN_KEY, $('#token').value.trim());
     note('토큰 저장됨', true);
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
-    loadShadowPublications();
+    loadShadowPublications(); loadCrosswalkCandidates();
   });
   $('#refreshHealth').addEventListener('click', () => { loadHealth(); loadLogs(); });
   $('#refreshMargin').addEventListener('click', loadShadowPublications);
+  $('#refreshCrosswalk').addEventListener('click', loadCrosswalkCandidates);
   document.querySelectorAll('.run-collect').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
@@ -473,7 +536,7 @@ function initialize() {
 
   if (getToken()) {
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
-    loadShadowPublications();
+    loadShadowPublications(); loadCrosswalkCandidates();
   }
   setInterval(() => { loadJobs(); loadLogs(); loadAnnouncementQueue(); }, 3000);
 }

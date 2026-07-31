@@ -282,7 +282,7 @@ def test_legacy_occurrence_one_conflict_is_upgraded_without_event(monkeypatch, p
 
 def test_three_month_backfill_disables_transaction_events(monkeypatch, postgres_get_conn):
     _prepare_database(monkeypatch, postgres_get_conn)
-    monkeypatch.setattr(molit, "active_sigungu", lambda: {"11680": "강남구"})
+    monkeypatch.setattr(molit, "collection_sigungu", lambda: {"11680": "강남구"})
     monkeypatch.setattr(molit, "_recent_months", lambda count: ["202505"])
 
     with _Adapter([_active_item()]) as adapter:

@@ -1,6 +1,7 @@
 package com.jipbyul.api.announcement.application.api;
 
 import com.jipbyul.api.margin.application.api.AnnouncementMargin;
+import com.jipbyul.api.margin.application.api.PrivateMarginView;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -13,6 +14,7 @@ public record AnnouncementDetail(
         String supplyType,
         String regionName,
         String bjdCode,
+        String dongName,
         LocalDate applyStart,
         LocalDate applyEnd,
         LocalDate winnerAnnounceDate,
@@ -40,5 +42,50 @@ public record AnnouncementDetail(
         Long minMonthlyRentWon,
         List<AnnouncementSchedule> schedules,
         List<AnnouncementSite> sites,
+        List<java.math.BigDecimal> unitAreasM2,
         List<AnnouncementAttachment> attachments,
-        List<AnnouncementEligibility> eligibilities) {}
+        List<AnnouncementEligibility> eligibilities,
+        PrivateMarginView privateMargin) {
+
+    public AnnouncementDetail withPrivateMargin(PrivateMarginView value) {
+        return new AnnouncementDetail(
+                id,
+                pblancNo,
+                title,
+                supplyType,
+                regionName,
+                bjdCode,
+                dongName,
+                applyStart,
+                applyEnd,
+                winnerAnnounceDate,
+                contractDate,
+                sourceName,
+                sourceUrl,
+                marginGrade,
+                marginHouseType,
+                marginManwon,
+                priceCap,
+                summary,
+                collectedAt,
+                updatedAt,
+                margin,
+                providerCode,
+                presentationType,
+                recruitmentType,
+                targetGroups,
+                regions,
+                publishedDate,
+                noticeStatus,
+                siteCount,
+                totalSupplyCount,
+                minDepositWon,
+                minMonthlyRentWon,
+                schedules,
+                sites,
+                unitAreasM2,
+                attachments,
+                eligibilities,
+                value);
+    }
+}

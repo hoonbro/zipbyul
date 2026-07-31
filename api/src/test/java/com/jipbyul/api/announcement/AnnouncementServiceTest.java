@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.jipbyul.api.announcement.application.api.AnnouncementQuery;
 import com.jipbyul.api.announcement.application.port.out.AnnouncementQueryStore;
+import com.jipbyul.api.margin.application.service.PrivateMarginViewService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,7 +21,8 @@ class AnnouncementServiceTest {
     @Test
     void legacyRankedGradeFilterAlwaysReturnsEmptyWithoutQueryingCandidates() {
         AnnouncementQueryStore store = mock(AnnouncementQueryStore.class);
-        AnnouncementService service = new AnnouncementService(store);
+        AnnouncementService service = new AnnouncementService(
+                store, mock(PrivateMarginViewService.class));
 
         var response = service.list(filter(List.of("HIGH")), null, 0, 20);
 
@@ -35,7 +37,8 @@ class AnnouncementServiceTest {
         AnnouncementQueryStore store = mock(AnnouncementQueryStore.class);
         when(store.count(any())).thenReturn(0L);
         when(store.find(any(), anyInt(), anyLong())).thenReturn(List.of());
-        AnnouncementService service = new AnnouncementService(store);
+        AnnouncementService service = new AnnouncementService(
+                store, mock(PrivateMarginViewService.class));
 
         service.list(filter(List.of("UNAVAILABLE")), null, 0, 20);
 

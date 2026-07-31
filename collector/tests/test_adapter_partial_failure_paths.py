@@ -184,7 +184,7 @@ def test_molit_partial_scope_is_not_reported_as_success(monkeypatch, postgres_ge
 
     monkeypatch.setattr(base, "get_conn", postgres_get_conn)
     monkeypatch.setattr(molit, "get_conn", postgres_get_conn)
-    monkeypatch.setattr(molit, "active_sigungu", lambda: {"11680": "강남구"})
+    monkeypatch.setattr(molit, "collection_sigungu", lambda: {"11680": "강남구"})
     monkeypatch.setattr(molit, "_recent_months", lambda count: ["202607", "202606"])
 
     adapter = MolitAdapter(httpx.Client(transport=httpx.MockTransport(lambda request: None)))

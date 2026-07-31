@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   parseApiResponse,
+  renderClassificationRows,
+  renderComplexIdentityRows,
+  renderReviewedComplexRows,
   renderPolicyRows,
   renderShadowComparableRows,
   safeHttpsUrl,
@@ -22,6 +25,7 @@ class FakeElement {
     this.textContent = '';
   }
   append(...children) { this.children.push(...children); }
+  addEventListener() {}
   replaceChildren(...children) { this.children = children; }
 }
 
@@ -70,6 +74,102 @@ test('shadow evidence reasons are rendered only as text', () => {
   const nodes = descendants(tbody);
   assert.equal(nodes.some((node) => node.tagName === 'SVG' || node.tagName === 'SCRIPT'), false);
   assert.equal(nodes.some((node) => node.textContent === malicious), true);
+  delete globalThis.document;
+});
+
+test('classification candidates render source values as text and fixed select options', () => {
+  globalThis.document = { createElement: (tagName) => new FakeElement(tagName) };
+  const tbody = new FakeElement('tbody');
+  const malicious = '<img src=x onerror=globalThis.pwned=true>';
+
+  renderClassificationRows(tbody, [{
+    announcementId: 7,
+    title: malicious,
+    sourceCode: 'APPLYHOME_UNRANKED',
+    guName: '강남구',
+    propertyInterest: 'UNKNOWN',
+    resupplyReason: 'UNKNOWN',
+    occupancyState: 'UNKNOWN',
+    activeUnitCount: 2,
+    hasCoordinates: true,
+  }], () => {});
+
+  const nodes = descendants(tbody);
+  assert.equal(nodes.some((node) => node.tagName === 'IMG' || node.tagName === 'SCRIPT'), false);
+  assert.equal(nodes.some((node) => node.textContent.includes?.(malicious)), true);
+  assert.equal(nodes.filter((node) => node.tagName === 'SELECT').length, 3);
+  delete globalThis.document;
+});
+
+test('complex identity candidates render source names as text and lock pending rows', () => {
+  globalThis.document = { createElement: (tagName) => new FakeElement(tagName) };
+  const tbody = new FakeElement('tbody');
+  const malicious = '<img src=x onerror=globalThis.pwned=true>';
+
+  renderComplexIdentityRows(tbody, [
+    {
+      revisionId: 1,
+      complexId: 'c1',
+      displayName: malicious,
+      guName: '강남구',
+      address: '서울 강남구 테스트로 1',
+      householdCount: 500,
+      matchKey: 'JIBUN',
+      matchValue: '역삼동 736',
+      linkableTransactionCount: 137,
+    },
+    {
+      revisionId: 2,
+      complexId: 'c2',
+      displayName: '처리중단지',
+      guName: '송파구',
+      pendingCommandStatus: 'PENDING',
+    },
+  ], () => {});
+
+  const nodes = descendants(tbody);
+  assert.equal(nodes.some((node) => node.tagName === 'IMG' || node.tagName === 'SCRIPT'), false);
+  assert.equal(nodes.some((node) => node.textContent === malicious), true);
+  // 이미 발행된 커맨드가 있는 단지는 중복 발행을 막는다.
+  const buttons = nodes.filter((node) => node.tagName === 'BUTTON');
+  assert.equal(buttons.length, 4);
+  assert.equal(buttons.filter((node) => node.disabled === true).length, 2);
+  delete globalThis.document;
+});
+
+test('reviewed complex rows surface link impact and lock rows with a pending correction', () => {
+  globalThis.document = { createElement: (tagName) => new FakeElement(tagName) };
+  const tbody = new FakeElement('tbody');
+  const malicious = '<img src=x onerror=globalThis.pwned=true>';
+
+  renderReviewedComplexRows(tbody, [
+    {
+      revisionId: 9,
+      complexId: 'c9',
+      displayName: malicious,
+      guName: '송파구',
+      identityStatus: 'VERIFIED',
+      linkedTransactionCount: 420,
+      reviewSource: 'REVIEW_COMMAND:12',
+    },
+    {
+      revisionId: 10,
+      complexId: 'c10',
+      displayName: '정정중단지',
+      identityStatus: 'VERIFIED',
+      linkedTransactionCount: 3,
+      pendingCommandStatus: 'PENDING',
+    },
+  ], () => {});
+
+  const nodes = descendants(tbody);
+  assert.equal(nodes.some((node) => node.tagName === 'IMG' || node.tagName === 'SCRIPT'), false);
+  assert.equal(nodes.some((node) => node.textContent === malicious), true);
+  // 철회 시 해제될 건수를 읽을 수 있어야 한다.
+  assert.equal(nodes.some((node) => node.textContent === '420'), true);
+  const buttons = nodes.filter((node) => node.tagName === 'BUTTON');
+  assert.equal(buttons.length, 2);
+  assert.equal(buttons.filter((node) => node.disabled === true).length, 1);
   delete globalThis.document;
 });
 

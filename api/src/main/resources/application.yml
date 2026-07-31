@@ -17,6 +17,8 @@ server:
 # legacy 안전마진은 Phase 0 이후 영구 비공개. true면 애플리케이션 기동 실패.
 safety-margin:
   legacy-public-enabled: ${SAFETY_MARGIN_LEGACY_PUBLIC_ENABLED:false}
+  # 개인용 로컬 화면에서 미승인 SHADOW 참고값을 표시한다. 외부 배포는 false 유지.
+  private-view-enabled: ${SAFETY_MARGIN_PRIVATE_VIEW_ENABLED:false}
 
 fcm:
   credentials-path: ${FCM_CREDENTIALS_JSON:}

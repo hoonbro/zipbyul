@@ -3,6 +3,7 @@ package com.jipbyul.api.margin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jipbyul.api.margin.adapter.out.jdbc.JdbcShadowMarginQueryStore;
+import com.jipbyul.api.margin.application.service.PrivateMarginViewService;
 import com.jipbyul.api.margin.application.service.ShadowMarginQueryService;
 import com.jipbyul.api.support.PostgresIntegrationTestSupport;
 import java.util.UUID;
@@ -25,8 +26,9 @@ class ShadowMarginQueryPostgresTest extends PostgresIntegrationTestSupport {
                 .single();
         long unitId = jdbcClient.sql("""
                 INSERT INTO announcement_unit
-                    (announcement_id, house_type, area_m2, supply_count, dedup_hash)
-                VALUES (:announcementId, '084.0000', 84, 5,
+                    (announcement_id, house_type, area_m2, supply_count,
+                     supply_amount_manwon, dedup_hash)
+                VALUES (:announcementId, '084.0000', 84, 5, 70000,
                         md5(:unitRef) || md5(:unitRef))
                 RETURNING id
                 """)
@@ -119,11 +121,14 @@ class ShadowMarginQueryPostgresTest extends PostgresIntegrationTestSupport {
                      validation_policy_version, candidate_policy_id, evidence_basis,
                      basis_months, captured_model_status, price_verdict,
                      unavailable_reason, point_estimate_manwon,
+                     comparison_cost_high_manwon, price_range_coverage,
+                     supply_cost_coverage,
                      transaction_count, distinct_complex_count)
                 VALUES (:subjectId, :announcementId, :unitId, 'PRIMARY',
                         'CURRENT_COMPLETED_OWNERSHIP', 'model-test', 'validation-test',
                         'CO_A06', 'SAME_COMPLEX', 6, 'SHADOW', 'UNAVAILABLE',
-                        'MODEL_UNCALIBRATED', 100000, 1, 1)
+                        'MODEL_UNCALIBRATED', 100000, 70000, 'TOP_ONLY',
+                        'BASE_SUPPLY_ONLY', 1, 1)
                 RETURNING id
                 """)
                 .param("subjectId", subjectId)
@@ -177,6 +182,7 @@ class ShadowMarginQueryPostgresTest extends PostgresIntegrationTestSupport {
                     assertThat(snapshot.snapshotId()).isEqualTo(snapshotId);
                     assertThat(snapshot.candidatePolicyId()).isEqualTo("CO_A06");
                     assertThat(snapshot.pointEstimateManwon()).isEqualByComparingTo("100000");
+                    assertThat(snapshot.supplyAmountManwon()).isEqualTo(70000L);
                 });
         assertThat(service.comparables(snapshotId, true, 200))
                 .singleElement()
@@ -185,5 +191,22 @@ class ShadowMarginQueryPostgresTest extends PostgresIntegrationTestSupport {
                     assertThat(comparable.reason()).isEqualTo("INCLUDED");
                     assertThat(comparable.rawPriceManwon()).isEqualTo(100000L);
                 });
+
+        var privateView = new PrivateMarginViewService(service, true).current(announcementId);
+        assertThat(privateView).isNotNull();
+        assertThat(privateView.publicationId()).isEqualTo(publicationId);
+        assertThat(privateView.units())
+                .singleElement()
+                .satisfies(unit -> {
+                    assertThat(unit.valuationBasis())
+                            .isEqualTo("CURRENT_COMPLETED_OWNERSHIP");
+                    assertThat(unit.supplyAmountManwon()).isEqualTo(70000L);
+                    assertThat(unit.simplePriceDifferenceManwon())
+                            .isEqualByComparingTo("30000");
+                    assertThat(unit.simplePriceDifferenceRatio())
+                            .isEqualByComparingTo("0.30000000");
+                });
+        assertThat(new PrivateMarginViewService(service, false).current(announcementId))
+                .isNull();
     }
 }

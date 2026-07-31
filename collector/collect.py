@@ -184,7 +184,36 @@ def drain_collection_jobs() -> None:
 
     logger.info("▶ 수기 수집 잡 #%s (%s) 시작", job_id, source)
     try:
-        result = run_all(source, trigger="MANUAL")
+        if source == "margin_shadow":
+            shadow = run_margin_shadow()
+            reasons = (
+                [
+                    FailureReason(
+                        "margin_shadow",
+                        "announcement_batch",
+                        None,
+                        None,
+                        "SHADOW_ANNOUNCEMENT_FAILURE",
+                    )
+                ]
+                if shadow.failed_count
+                else []
+            )
+            result = CollectResult.build(
+                attempted_count=shadow.attempted_count,
+                fetched_count=shadow.completed_count,
+                succeeded_count=shadow.completed_count,
+                failed_count=shadow.failed_count,
+                new_count=shadow.completed_count,
+                failure_reasons=reasons,
+                details={
+                    "attemptedCount": shadow.attempted_count,
+                    "completedCount": shadow.completed_count,
+                    "failedCount": shadow.failed_count,
+                },
+            )
+        else:
+            result = run_all(source, trigger="MANUAL")
         status = result.status
         message = None if status == "SUCCESS" else (
             f"{result.failed_count}/{result.attempted_count} scopes failed"
@@ -215,10 +244,14 @@ def drain_collection_jobs() -> None:
 
 
 def drain_margin_review_commands() -> None:
-    """Phase 1 identity review command를 한 건 claim·적용한다."""
-    from jipbyul_collector.review_command import drain_one_margin_review_command
+    """Phase 1 identity review command 큐를 tick마다 비운다."""
+    from jipbyul_collector.review_command import (
+        drain_margin_review_commands as drain_queue,
+    )
 
-    drain_one_margin_review_command()
+    applied = drain_queue()
+    if applied:
+        logger.info("[MARGIN_REVIEW] command %d건 적용", applied)
 
 
 class _ManualEmitter(BaseAdapter):
@@ -417,7 +450,7 @@ def run_retention() -> None:
     run_collector_retention()
 
 
-def run_margin_shadow() -> None:
+def run_margin_shadow():
     """CURRENT_COMPLETED_OWNERSHIP SHADOW 계산을 공고별로 격리 실행한다."""
     from jipbyul_collector.margin.shadow_runner import (
         run_completed_ownership_shadow_batch,
@@ -432,6 +465,7 @@ def run_margin_shadow() -> None:
         result.completed_count,
         result.failed_count,
     )
+    return result
 
 
 def backfill_calendar() -> None:
@@ -463,6 +497,14 @@ def backfill_complexes() -> None:
     logger.info("단지 레지스트리 백필 완료: %d개", count)
 
 
+def backfill_announcement_region() -> None:
+    """저장된 청약홈 원문에서 기존 공고의 법정동·bjd_code 재해석 (외부 호출 없음)."""
+    from jipbyul_collector.normalize.announcement import backfill_announcement_region as run
+
+    scanned, updated = run()
+    logger.info("공고 지역 백필 완료: 원문 %d건 중 %d건 갱신", scanned, updated)
+
+
 def backfill_rent(months: int) -> None:
     """전월세 실거래 과거 N개월 백필 (이벤트 미발행 — 알림·피드 안전)."""
     with httpx.Client(timeout=30) as client:
@@ -486,6 +528,8 @@ def main() -> None:
                    help="기존 공고에서 calendar_items 재생성 (외부 호출 없음)")
     p.add_argument("--backfill-complexes", action="store_true",
                    help="기존 실거래에서 단지 검색 레지스트리 재생성 (이벤트 미발행)")
+    p.add_argument("--backfill-announcement-region", action="store_true",
+                   help="저장된 청약홈 원문에서 공고 법정동·bjd_code 재해석 (외부 호출 없음)")
     p.add_argument("--backfill-rent", type=int, metavar="MONTHS",
                    help="전월세 과거 N개월 백필 (예: 36 = 3년). 이벤트 미발행")
     p.add_argument("--backfill-tx", type=int, metavar="MONTHS",
@@ -497,7 +541,7 @@ def main() -> None:
     p.add_argument("--retention", action="store_true",
                    help="collector 소유 데이터 보존기간 작업 1회 실행")
     p.add_argument("--margin-shadow", action="store_true",
-                   help="완료주택 안전마진 SHADOW batch 1회 실행")
+                   help="완료주택·입주 전 신축 안전마진 SHADOW batch 1회 실행")
     args = p.parse_args()
 
     if args.margin_shadow:
@@ -511,6 +555,9 @@ def main() -> None:
         close_pool()
     elif args.backfill_complexes:
         backfill_complexes()
+        close_pool()
+    elif args.backfill_announcement_region:
+        backfill_announcement_region()
         close_pool()
     elif args.backfill_tx:
         backfill_tx(args.backfill_tx, args.sido)

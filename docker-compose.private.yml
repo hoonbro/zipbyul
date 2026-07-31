@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      SAFETY_MARGIN_PRIVATE_VIEW_ENABLED: "true"

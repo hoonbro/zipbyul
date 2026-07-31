@@ -6,7 +6,7 @@ from datetime import date
 from itertools import product
 
 from ..common.db import get_conn
-from ..common.regions import active_sigungu
+from ..common.regions import collection_sigungu, region_bjd_code
 from ..common.settings import SERVICE_KEY
 from ..normalize.transaction import transaction_fingerprint, upsert_transaction
 from .base import BaseAdapter, CollectResult, FailureReason, error_code
@@ -44,8 +44,8 @@ def _xml_items(text: str) -> list[dict]:
 
 
 def _bjd_code_for_gu(lawd_cd: str) -> str:
-    """5자리 시군구코드 → 10자리 법정동코드(구 레벨)."""
-    return lawd_cd + "00000"
+    """5자리 수집 시군구코드 → region_code에 존재하는 10자리 법정동코드(구 레벨)."""
+    return region_bjd_code(lawd_cd)
 
 
 class MolitAdapter(BaseAdapter):
@@ -73,7 +73,7 @@ class MolitAdapter(BaseAdapter):
         }
 
         for (src, svc_name, operation, base_trade_type), (lawd_cd, gu_name) in product(
-            self._ENDPOINTS, active_sigungu().items(),
+            self._ENDPOINTS, collection_sigungu().items(),
         ):
             for ym in months:
                 results[src]["attempted"] += 1
@@ -123,7 +123,7 @@ class MolitAdapter(BaseAdapter):
         rent_endpoints = [e for e in self._ENDPOINTS if e[3] == "JEONSE"]
         total_new = 0
         for (src, svc_name, operation, trade_type), (lawd_cd, gu_name) in product(
-            rent_endpoints, active_sigungu().items(),
+            rent_endpoints, collection_sigungu().items(),
         ):
             for ym in months:
                 try:
@@ -144,7 +144,7 @@ class MolitAdapter(BaseAdapter):
         self.emit_event = _noop_emit  # 인스턴스 속성이 메서드를 가려 발행 차단
         months = list(reversed(_recent_months(months_back)))
         regions = {
-            code: gu for code, gu in active_sigungu().items()
+            code: gu for code, gu in collection_sigungu().items()
             if not lawd_prefix or code.startswith(lawd_prefix)
         }
         total_new = 0

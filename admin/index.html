@@ -72,6 +72,65 @@
   </section>
 
   <section class="primary">
+    <h2><span class="badge">P2</span>단지 신원 수동 검증
+      <span id="complexIdentityMeta" class="muted hint">DATA-03 · 공식 단지↔실거래 연결 승인</span>
+      <button class="ghost right" id="refreshComplexIdentity">새로고침</button>
+    </h2>
+    <p class="muted hint">
+      공식 단지가 실거래에 찍히는 그 단지와 같은 실체인지 주소·사용승인일·세대수로 확인합니다.
+      <b>승인하면 해당 단지의 실거래가 이 단지에 연결되어 비교사례로 쓰입니다.</b>
+      좌표·사용승인일·세대수가 모두 있고 매칭 키가 자치구 안에서 유일한 단지만 후보로 올라옵니다.
+      <b>지번</b> 키는 identity급이고, <b>이름</b> 키는 지번을 신고하지 않은 거래에만 적용됩니다.
+    </p>
+    <label class="muted hint">검토자
+      <input id="complexIdentityReviewer" type="text" class="input-medium" placeholder="이름/식별자" />
+    </label>
+    <div class="table-scroll">
+      <table id="complexIdentityCandidates"><thead><tr>
+        <th>공식 단지명</th><th>자치구</th><th>주소</th><th>사용승인</th><th>세대수</th>
+        <th>매칭 키</th><th>연결될 거래</th><th>최근 계약</th><th>검증</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="badge">P2</span>단지 신원 정정 · 재검증
+      <span id="reviewedComplexMeta" class="muted hint">§17-1.7 · 잘못 승인한 단지 되돌리기</span>
+      <button class="ghost right" id="refreshReviewedComplex">새로고침</button>
+    </h2>
+    <p class="muted hint">
+      이미 결정된 단지입니다. <b>승인을 철회하면 그 단지에 연결된 실거래가 함께 해제</b>되고
+      재검토 대기로 돌아갑니다. 연결 해제도 revision으로 남으며 기록은 지워지지 않습니다.
+    </p>
+    <div class="table-scroll">
+      <table id="reviewedComplexes"><thead><tr>
+        <th>공식 단지명</th><th>자치구</th><th>주소</th><th>상태</th>
+        <th>연결된 거래</th><th>결정 근거</th><th>정정</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="primary">
+    <h2><span class="badge">P2</span>공고 평가 분류 수동 검증
+      <span id="classificationMeta" class="muted hint">완료주택 SHADOW 계산 대상 승인</span>
+      <button class="ghost right" id="refreshClassification">새로고침</button>
+    </h2>
+    <p class="muted hint">
+      공고 원문·입주 상태·공식 단지 사용승인일을 확인해 상품 권리, 재공급 사유, 입주 상태를 확정합니다.
+      <b>COMPLETED_OWNERSHIP + POST_OCCUPANCY</b>만 SHADOW 계산 대상이 됩니다.
+    </p>
+    <label class="muted hint">검토자
+      <input id="classificationReviewer" type="text" class="input-medium" placeholder="이름/식별자" />
+    </label>
+    <div class="table-scroll">
+      <table id="classificationCandidates"><thead><tr>
+        <th>공고</th><th>출처/지역</th><th>사업/단지 주소</th><th>입주/사용승인</th>
+        <th>세대/좌표/주택형</th><th>상품 권리</th><th>재공급 사유</th><th>입주 상태</th><th>상태/작업</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="primary">
     <h2><span class="badge">B1</span>백오피스 · 수동 수집 실행</h2>
     <div class="row">
       <span class="muted">수집 실행:</span>
@@ -79,6 +138,7 @@
       <button class="run-collect" data-source="lh">lh</button>
       <button class="run-collect" data-source="molit">molit</button>
       <button class="run-collect" data-source="ecos">ecos</button>
+      <button class="run-collect secondary" data-source="margin_shadow">SHADOW 계산 1회</button>
       <button class="ghost" id="runNotif">알림 워커 1회 실행</button>
     </div>
   </section>

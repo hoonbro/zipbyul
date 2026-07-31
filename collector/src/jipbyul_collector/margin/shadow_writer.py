@@ -20,6 +20,9 @@ class ShadowUnitResult:
     announcement_unit_id: int
     announcement_unit_revision_id: int
     comparable: ComparableResult
+    supply_amount_manwon: int | None = None
+    valuation_basis: str = "CURRENT_COMPLETED_OWNERSHIP"
+    model_version: str = MODEL_VERSION
     market_as_of_date: date | None = None
     evidence_cutoff_date: date | None = None
     comparable_end_date: date | None = None
@@ -94,20 +97,24 @@ def publish_completed_ownership_shadow(
                  index_reference_month, captured_model_status, price_verdict,
                  unavailable_reason, point_estimate_manwon,
                  evidence_p25_manwon, evidence_p75_manwon,
+                 comparison_cost_high_manwon, price_range_coverage,
+                 supply_cost_coverage, cost_upper_bound_verified, limitations,
                  transaction_count, distinct_complex_count,
                  market_price_coverage, failed_gate_reasons)
-            VALUES (%s, %s, %s, 'PRIMARY', 'CURRENT_COMPLETED_OWNERSHIP',
+            VALUES (%s, %s, %s, 'PRIMARY', %s,
                     %s, %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s, 'UNAVAILABLE', %s,
-                    %s, %s, %s, %s, %s,
-                    'COMPLETED_ASSET_TRANSACTION_PRICE', %s)
+                    %s, %s, %s,
+                    %s, %s, %s, false, %s,
+                    %s, %s, 'COMPLETED_ASSET_TRANSACTION_PRICE', %s)
             RETURNING id
             """,
             (
                 subject_id,
                 announcement_id,
                 unit.announcement_unit_id,
-                MODEL_VERSION if result.candidate_policy_id else None,
+                unit.valuation_basis,
+                unit.model_version if result.candidate_policy_id else None,
                 VALIDATION_POLICY_VERSION if result.candidate_policy_id else None,
                 result.candidate_policy_id,
                 result.evidence_basis,
@@ -123,6 +130,18 @@ def publish_completed_ownership_shadow(
                 result.point_estimate_manwon,
                 result.evidence_p25_manwon,
                 result.evidence_p75_manwon,
+                unit.supply_amount_manwon,
+                "TOP_ONLY" if unit.supply_amount_manwon is not None else "UNKNOWN",
+                (
+                    "BASE_SUPPLY_ONLY"
+                    if unit.supply_amount_manwon is not None
+                    else "UNKNOWN"
+                ),
+                Jsonb(
+                    ["PRIVATE_BASE_SUPPLY_ONLY"]
+                    if unit.supply_amount_manwon is not None
+                    else ["SUPPLY_AMOUNT_UNAVAILABLE"]
+                ),
                 result.transaction_count,
                 result.distinct_complex_count,
                 Jsonb([reason]),

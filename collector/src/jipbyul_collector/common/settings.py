@@ -22,6 +22,9 @@ SAFETY_MARGIN_SHADOW_ENABLED = (
 SAFETY_MARGIN_SHADOW_BATCH_SIZE = max(
     int(os.getenv("SAFETY_MARGIN_SHADOW_BATCH_SIZE", "20")), 1
 )
+# review command 적용은 한 건에 수십 ms라 tick마다 큐를 비운다. 상한은 한 tick이
+# 스케줄러를 오래 붙잡지 않게 두는 안전장치다.
+MARGIN_REVIEW_DRAIN_BATCH = max(int(os.getenv("MARGIN_REVIEW_DRAIN_BATCH", "500")), 1)
 
 DB_HOST     = os.getenv("POSTGRES_HOST", "localhost")
 DB_PORT     = int(os.getenv("POSTGRES_PORT", "5432"))

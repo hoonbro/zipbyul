@@ -10,6 +10,7 @@ import com.jipbyul.api.common.ApiException;
 import com.jipbyul.api.common.ErrorCode;
 import com.jipbyul.api.common.Times;
 import com.jipbyul.api.region.domain.RegionScope;
+import com.jipbyul.api.margin.application.service.PrivateMarginViewService;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -21,9 +22,13 @@ import org.springframework.stereotype.Service;
 public class AnnouncementService {
 
     private final AnnouncementQueryStore queryStore;
+    private final PrivateMarginViewService privateMarginViewService;
 
-    public AnnouncementService(AnnouncementQueryStore queryStore) {
+    public AnnouncementService(
+            AnnouncementQueryStore queryStore,
+            PrivateMarginViewService privateMarginViewService) {
         this.queryStore = queryStore;
+        this.privateMarginViewService = privateMarginViewService;
     }
 
     public AnnouncementListResponse list(
@@ -61,7 +66,7 @@ public class AnnouncementService {
     public AnnouncementDetail detail(long id) {
         AnnouncementDetail detail = queryStore.detail(id)
                 .orElseThrow(() -> new ApiException(ErrorCode.ANNOUNCEMENT_NOT_FOUND));
-        return detail;
+        return detail.withPrivateMargin(privateMarginViewService.current(id));
     }
 
     private AnnouncementQuery query(

@@ -7,6 +7,7 @@ import com.jipbyul.api.margin.application.port.out.ShadowMarginQueryStore.Shadow
 import com.jipbyul.api.margin.application.port.out.ShadowMarginQueryStore.ShadowMarginPublication;
 import com.jipbyul.api.margin.application.port.out.ShadowMarginQueryStore.ShadowMarginSnapshot;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -26,6 +27,12 @@ public class ShadowMarginQueryService {
         ShadowMarginPublication publication = store.publication(publicationId)
                 .orElseThrow(ShadowMarginQueryService::notFound);
         return new ShadowMarginDetail(publication, store.snapshots(publicationId));
+    }
+
+    public Optional<ShadowMarginDetail> currentDetail(long announcementId) {
+        return store.currentPublication(announcementId)
+                .map(publication -> new ShadowMarginDetail(
+                        publication, store.snapshots(publication.publicationId())));
     }
 
     public List<ShadowMarginComparable> comparables(long snapshotId, Boolean included, int limit) {

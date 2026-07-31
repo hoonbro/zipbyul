@@ -239,6 +239,32 @@ export interface AnnouncementMargin {
   units: UnitMargin[]
 }
 
+export interface PrivateMarginUnit {
+  snapshotId: number
+  houseType: string | null
+  areaM2: number | null
+  valuationBasis: string
+  supplyAmountManwon: number | null
+  pointEstimateManwon: number | null
+  evidenceP25Manwon: number | null
+  evidenceP75Manwon: number | null
+  simplePriceDifferenceManwon: number | null
+  simplePriceDifferenceRatio: number | null
+  transactionCount: number
+  distinctComplexCount: number
+  unavailableReason: string | null
+  marketAsOfDate: string | null
+  evidenceCutoffDate: string | null
+}
+
+export interface PrivateMarginView {
+  publicationId: number
+  calculationDate: string
+  calculatedAt: string
+  formulaVersion: string
+  units: PrivateMarginUnit[]
+}
+
 export interface AnnouncementSummary {
   id: number
   pblancNo: string | null
@@ -303,6 +329,7 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   collectedAt: string
   updatedAt: string
   margin: AnnouncementMargin | null
+  privateMargin: PrivateMarginView | null
   sites: AnnouncementSite[]
 }
 

@@ -254,6 +254,155 @@ export function renderCrosswalkRows(tbody, rows, onReview) {
   }));
 }
 
+export function renderComplexIdentityRows(tbody, rows, onReview) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const decide = (decision) => {
+      const button = document.createElement('button');
+      button.className = decision === 'VERIFIED' ? 'primary' : 'ghost';
+      button.textContent = decision === 'VERIFIED' ? '승인' : '반려';
+      button.disabled = Boolean(item.pendingCommandStatus);
+      button.addEventListener('click', () => onReview(item, decision));
+      return button;
+    };
+    const actions = document.createElement('td');
+    if (item.pendingCommandStatus) {
+      const pending = document.createElement('span');
+      pending.className = 'muted';
+      pending.textContent = `처리 중 (${item.pendingCommandStatus}) `;
+      actions.append(pending);
+    }
+    actions.append(decide('VERIFIED'), decide('REJECTED'));
+    return row(
+      textCell(item.displayName || '(이름 없음)'),
+      textCell(item.guName, 'muted'),
+      textCell(item.address, 'muted'),
+      textCell(item.approvalDate),
+      textCell(fmtNumber(item.householdCount)),
+      textCell(
+        item.matchKey === 'JIBUN' ? `지번 ${item.matchValue}` : `이름 ${item.matchValue}`,
+        item.matchKey === 'JIBUN' ? undefined : 'muted',
+      ),
+      textCell(fmtNumber(item.linkableTransactionCount)),
+      textCell(item.lastContractDate),
+      actions,
+    );
+  }));
+}
+
+export function renderReviewedComplexRows(tbody, rows, onRevoke) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const actions = document.createElement('td');
+    if (item.pendingCommandStatus) {
+      const pending = document.createElement('span');
+      pending.className = 'muted';
+      pending.textContent = `처리 중 (${item.pendingCommandStatus}) `;
+      actions.append(pending);
+    }
+    const button = document.createElement('button');
+    button.className = 'ghost';
+    button.textContent = '승인 철회';
+    button.disabled = Boolean(item.pendingCommandStatus);
+    button.addEventListener('click', () => onRevoke(item));
+    actions.append(button);
+    return row(
+      textCell(item.displayName || '(이름 없음)'),
+      textCell(item.guName, 'muted'),
+      textCell(item.address, 'muted'),
+      textCell(item.identityStatus),
+      textCell(fmtNumber(item.linkedTransactionCount)),
+      textCell(item.reviewSource, 'muted'),
+      actions,
+    );
+  }));
+}
+
+const CLASSIFICATION_OPTIONS = {
+  propertyInterest: [
+    ['COMPLETED_OWNERSHIP', '완료주택 소유권'],
+    ['PRESALE_RIGHT', '분양권'],
+    ['OCCUPANCY_RIGHT', '입주권'],
+    ['UNKNOWN', '미확정'],
+  ],
+  resupplyReason: [
+    ['INITIAL_SUPPLY', '최초공급'],
+    ['REMAINDER', '잔여세대'],
+    ['CONTRACT_CANCELLATION', '계약취소'],
+    ['ILLEGAL_ACT_REISSUE', '불법행위 재공급'],
+    ['OPTIONAL_SUPPLY', '임의공급'],
+    ['UNKNOWN', '미확정'],
+  ],
+  occupancyState: [
+    ['POST_OCCUPANCY', '입주 후'],
+    ['PRE_OCCUPANCY', '입주 전'],
+    ['UNKNOWN', '미확정'],
+  ],
+};
+
+function classificationSelect(options, current) {
+  const select = document.createElement('select');
+  options.forEach(([value, label]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    option.selected = value === current;
+    select.append(option);
+  });
+  return select;
+}
+
+export function renderClassificationRows(tbody, rows, onReview) {
+  tbody.replaceChildren(...rows.map((item) => {
+    const interest = classificationSelect(
+      CLASSIFICATION_OPTIONS.propertyInterest,
+      item.propertyInterest,
+    );
+    const resupply = classificationSelect(
+      CLASSIFICATION_OPTIONS.resupplyReason,
+      item.resupplyReason,
+    );
+    const occupancy = classificationSelect(
+      CLASSIFICATION_OPTIONS.occupancyState,
+      item.occupancyState,
+    );
+    const action = document.createElement('td');
+    const status = document.createElement('span');
+    status.className = 'muted';
+    status.textContent = item.pendingCommandStatus || '검토 대기';
+    const button = document.createElement('button');
+    button.className = 'tiny secondary';
+    button.type = 'button';
+    button.textContent = '분류 저장';
+    button.disabled = Boolean(item.pendingCommandStatus);
+    button.addEventListener('click', () => onReview(item, {
+      propertyInterest: interest.value,
+      resupplyReason: resupply.value,
+      occupancyState: occupancy.value,
+    }));
+    action.append(status, button);
+
+    const interestCell = document.createElement('td');
+    interestCell.append(interest);
+    const resupplyCell = document.createElement('td');
+    resupplyCell.append(resupply);
+    const occupancyCell = document.createElement('td');
+    occupancyCell.append(occupancy);
+    return row(
+      textCell(`#${item.announcementId} ${item.title || '(제목 없음)'}`),
+      textCell(`${item.sourceCode || '—'} / ${item.guName || '—'}`, 'muted'),
+      textCell(`${item.projectAddress || '—'} / ${item.complexAddress || '—'}`, 'muted'),
+      textCell(`${item.plannedMoveInYm || '—'} / ${item.approvalDate || '—'}`),
+      textCell(
+        `${fmtNumber(item.householdCount)}세대 / ${item.hasCoordinates ? '좌표✓' : '좌표✗'} / `
+        + `${item.activeUnitCount}형`,
+      ),
+      interestCell,
+      resupplyCell,
+      occupancyCell,
+      action,
+    );
+  }));
+}
+
 function initialize() {
   const $ = (selector) => document.querySelector(selector);
   const message = $('#msg');
@@ -342,6 +491,139 @@ function initialize() {
         : '검증 대기 없음';
     } catch (error) {
       note('crosswalk 후보 로드 실패: ' + error.message);
+    }
+  }
+
+  async function loadComplexIdentityCandidates() {
+    try {
+      const rows = await api('/internal/margin/complex-identity/candidates?limit=100');
+      renderComplexIdentityRows(
+        $('#complexIdentityCandidates tbody'),
+        rows,
+        reviewComplexIdentity,
+      );
+      const pending = rows.filter((item) => item.pendingCommandStatus).length;
+      $('#complexIdentityMeta').textContent = rows.length
+        ? `검증 대기 ${rows.length}건 · 처리 중 ${pending}건`
+        : '검증 대기 없음';
+    } catch (error) {
+      note('단지 신원 후보 로드 실패: ' + error.message);
+    }
+  }
+
+  async function reviewComplexIdentity(item, decision) {
+    const label = decision === 'VERIFIED' ? '승인' : '반려';
+    const reason = window.prompt(
+      `${label} 근거를 입력하세요 (예: 주소·사용승인 ${item.approvalDate ?? ''}·세대수 대조 완료)`,
+    );
+    if (reason == null || !reason.trim()) {
+      note('검토 근거가 필요합니다.');
+      return;
+    }
+    try {
+      const result = await api('/internal/margin/complex-identity/review', {
+        method: 'POST',
+        body: {
+          complexId: item.complexId,
+          expectedRevisionId: item.revisionId,
+          decision,
+          reason: reason.trim(),
+          reviewer: $('#complexIdentityReviewer').value.trim() || undefined,
+        },
+      });
+      note(
+        `단지 신원 ${label} 커맨드 #${result.commandId} (${result.status}) — collector가 곧 적용`,
+        true,
+      );
+      await loadComplexIdentityCandidates();
+    } catch (error) {
+      note(`단지 신원 ${label} 실패: ` + error.message);
+    }
+  }
+
+  async function loadReviewedComplexes() {
+    try {
+      const rows = await api('/internal/margin/complex-identity/reviewed?limit=100');
+      renderReviewedComplexRows($('#reviewedComplexes tbody'), rows, revokeComplexIdentity);
+      const linked = rows.reduce((sum, item) => sum + (item.linkedTransactionCount || 0), 0);
+      $('#reviewedComplexMeta').textContent = rows.length
+        ? `결정 완료 ${rows.length}건 · 연결된 실거래 ${linked.toLocaleString('ko-KR')}건`
+        : '결정된 단지 없음';
+    } catch (error) {
+      note('단지 결정 이력 로드 실패: ' + error.message);
+    }
+  }
+
+  async function revokeComplexIdentity(item) {
+    const linked = (item.linkedTransactionCount || 0).toLocaleString('ko-KR');
+    const reason = window.prompt(
+      `승인을 철회하면 이 단지에 연결된 실거래 ${linked}건이 해제됩니다. 정정 근거를 입력하세요.`,
+    );
+    if (reason == null || !reason.trim()) {
+      note('정정 근거가 필요합니다.');
+      return;
+    }
+    try {
+      const result = await api('/internal/margin/complex-identity/review', {
+        method: 'POST',
+        body: {
+          complexId: item.complexId,
+          expectedRevisionId: item.revisionId,
+          decision: 'UNVERIFIED',
+          reason: reason.trim(),
+          reviewer: $('#complexIdentityReviewer').value.trim() || undefined,
+        },
+      });
+      note(
+        `단지 신원 철회 커맨드 #${result.commandId} (${result.status}) — collector가 연결도 해제`,
+        true,
+      );
+      await loadReviewedComplexes();
+    } catch (error) {
+      note('단지 신원 철회 실패: ' + error.message);
+    }
+  }
+
+  async function loadClassificationCandidates() {
+    try {
+      const rows = await api('/internal/margin/classifications/candidates?limit=100');
+      renderClassificationRows(
+        $('#classificationCandidates tbody'),
+        rows,
+        reviewClassification,
+      );
+      const pending = rows.filter((item) => item.pendingCommandStatus).length;
+      $('#classificationMeta').textContent = rows.length
+        ? `검토 필요 ${rows.length}건 · 처리 중 ${pending}건`
+        : '검토 대기 없음';
+    } catch (error) {
+      note('공고 분류 후보 로드 실패: ' + error.message);
+    }
+  }
+
+  async function reviewClassification(item, classification) {
+    const reason = window.prompt(
+      `공고 #${item.announcementId} 분류 근거를 입력하세요 (공고 원문·입주 상태·사용승인일 등)`,
+    );
+    if (reason == null || !reason.trim()) {
+      note('분류 검토 근거가 필요합니다.');
+      return;
+    }
+    try {
+      const result = await api('/internal/margin/classifications/review', {
+        method: 'POST',
+        body: {
+          announcementId: item.announcementId,
+          expectedRevisionId: item.classificationRevisionId,
+          ...classification,
+          reason: reason.trim(),
+          reviewer: $('#classificationReviewer').value.trim() || undefined,
+        },
+      });
+      note(`공고 #${item.announcementId} 분류 command #${result.commandId} (${result.status})`, true);
+      await loadClassificationCandidates();
+    } catch (error) {
+      note('공고 분류 저장 실패: ' + error.message);
     }
   }
 
@@ -486,11 +768,15 @@ function initialize() {
     sessionStorage.setItem(TOKEN_KEY, $('#token').value.trim());
     note('토큰 저장됨', true);
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
-    loadShadowPublications(); loadCrosswalkCandidates();
+    loadShadowPublications(); loadCrosswalkCandidates(); loadClassificationCandidates();
+    loadComplexIdentityCandidates(); loadReviewedComplexes();
   });
   $('#refreshHealth').addEventListener('click', () => { loadHealth(); loadLogs(); });
   $('#refreshMargin').addEventListener('click', loadShadowPublications);
   $('#refreshCrosswalk').addEventListener('click', loadCrosswalkCandidates);
+  $('#refreshClassification').addEventListener('click', loadClassificationCandidates);
+  $('#refreshComplexIdentity').addEventListener('click', loadComplexIdentityCandidates);
+  $('#refreshReviewedComplex').addEventListener('click', loadReviewedComplexes);
   document.querySelectorAll('.run-collect').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
@@ -536,7 +822,8 @@ function initialize() {
 
   if (getToken()) {
     loadHealth(); loadJobs(); loadLogs(); loadPolicy(); loadAnnouncementQueue();
-    loadShadowPublications(); loadCrosswalkCandidates();
+    loadShadowPublications(); loadCrosswalkCandidates(); loadClassificationCandidates();
+    loadComplexIdentityCandidates(); loadReviewedComplexes();
   }
   setInterval(() => { loadJobs(); loadLogs(); loadAnnouncementQueue(); }, 3000);
 }

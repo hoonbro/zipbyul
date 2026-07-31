@@ -422,3 +422,45 @@ def repair_inverted_application_dates(source_code: str) -> int:
                 row["contract_date"],
             )
         return len(rows)
+
+
+def backfill_announcement_region() -> tuple[int, int]:
+    """저장된 청약홈 raw_payload에서 기존 공고의 법정동·bjd_code를 재해석한다.
+
+    외부 API를 호출하지 않고 이미 보존한 원문의 HSSPLY_ADRES만 다시 읽는다.
+    자치구까지만 해석되는 주소는 bjd_code를 채우지 않고 남겨 자치구 폴백에 맡긴다.
+    """
+    from ..adapters.applyhome import _gu_from_addr, _legal_dong_from_addr
+    from ..common.regions import active_gu_names
+
+    gu_names = active_gu_names()
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT ON (d->>'PBLANC_NO')
+                   d->>'PBLANC_NO' AS pblanc_no,
+                   d->>'HSSPLY_ADRES' AS adres
+            FROM raw_payload, jsonb_array_elements(payload->'data') d
+            WHERE source_code LIKE 'APPLYHOME%'
+              AND d->>'PBLANC_NO' IS NOT NULL
+              AND d->>'HSSPLY_ADRES' IS NOT NULL
+            ORDER BY d->>'PBLANC_NO', id DESC
+            """
+        ).fetchall()
+
+        updated = 0
+        for row in rows:
+            gu_name = _gu_from_addr(row["adres"], gu_names)
+            dong_name, bjd_code = _legal_dong_from_addr(row["adres"], gu_name)
+            if bjd_code is None and dong_name is None:
+                continue
+            updated += conn.execute(
+                """
+                UPDATE housing_announcements
+                   SET bjd_code=%s, dong_name=%s, updated_at=now()
+                 WHERE pblanc_no=%s
+                   AND (bjd_code IS DISTINCT FROM %s OR dong_name IS DISTINCT FROM %s)
+                """,
+                (bjd_code, dong_name, row["pblanc_no"], bjd_code, dong_name),
+            ).rowcount
+    return len(rows), updated

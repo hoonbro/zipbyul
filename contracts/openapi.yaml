@@ -563,6 +563,9 @@ components:
               deprecated: true
               description: legacy 안전마진 상세. Phase 0부터 항상 null
               oneOf: [ { $ref: '#/components/schemas/AnnouncementMargin' }, { type: 'null' } ]
+            privateMargin:
+              description: 개인용 설정이 켜진 경우에만 제공하는 미승인 SHADOW 참고값
+              oneOf: [ { $ref: '#/components/schemas/PrivateMarginView' }, { type: 'null' } ]
             schedules: { type: array, items: { $ref: '#/components/schemas/AnnouncementSchedule' } }
             sites: { type: array, items: { $ref: '#/components/schemas/AnnouncementSite' } }
             attachments: { type: array, items: { $ref: '#/components/schemas/AnnouncementAttachment' } }
@@ -624,6 +627,147 @@ components:
         failedRuns24h: { type: integer }
         displayAvailable: { type: boolean }
 
+    AnnouncementClassificationCandidate:
+      type: object
+      required:
+        [announcementId, projectId, title, sourceCode, propertyInterest,
+         resupplyReason, occupancyState, hasCoordinates, activeUnitCount]
+      properties:
+        announcementId: { type: integer, format: int64 }
+        projectId: { type: string, format: uuid }
+        title: { type: string }
+        sourceCode: { type: string }
+        guName: { type: [string, 'null'] }
+        classificationRevisionId: { type: [integer, 'null'], format: int64 }
+        propertyInterest:
+          { type: string, enum: [COMPLETED_OWNERSHIP, PRESALE_RIGHT, OCCUPANCY_RIGHT, UNKNOWN] }
+        resupplyReason:
+          { type: string, enum: [INITIAL_SUPPLY, REMAINDER, CONTRACT_CANCELLATION, ILLEGAL_ACT_REISSUE, OPTIONAL_SUPPLY, UNKNOWN] }
+        occupancyState: { type: string, enum: [PRE_OCCUPANCY, POST_OCCUPANCY, UNKNOWN] }
+        projectAddress: { type: [string, 'null'] }
+        plannedMoveInYm: { type: [string, 'null'] }
+        complexAddress: { type: [string, 'null'] }
+        approvalDate: { type: [string, 'null'], format: date }
+        householdCount: { type: [integer, 'null'] }
+        hasCoordinates: { type: boolean }
+        activeUnitCount: { type: integer }
+        pendingCommandStatus: { type: [string, 'null'], enum: [PENDING, RUNNING, null] }
+
+    ComplexIdentityCandidate:
+      type: object
+      required:
+        [revisionId, complexId, displayName, address, guName, hasCoordinates,
+         linkableTransactionCount]
+      properties:
+        revisionId: { type: integer, format: int64 }
+        complexId: { type: string, format: uuid }
+        displayName: { type: string }
+        address: { type: string }
+        guName: { type: string }
+        approvalDate: { type: [string, 'null'], format: date }
+        householdCount: { type: [integer, 'null'] }
+        hasCoordinates: { type: boolean }
+        geocodeStatus: { type: [string, 'null'] }
+        matchKey: { type: [string, 'null'] }
+        matchValue: { type: [string, 'null'] }
+        linkableTransactionCount: { type: integer, format: int64 }
+        lastContractDate: { type: [string, 'null'], format: date }
+        pendingCommandStatus: { type: [string, 'null'], enum: [PENDING, RUNNING, null] }
+
+    ReviewedComplex:
+      type: object
+      required:
+        [revisionId, complexId, displayName, address, guName, identityStatus,
+         reviewSource, linkedTransactionCount]
+      properties:
+        revisionId: { type: integer, format: int64 }
+        complexId: { type: string, format: uuid }
+        displayName: { type: string }
+        address: { type: string }
+        guName: { type: string }
+        approvalDate: { type: [string, 'null'], format: date }
+        householdCount: { type: [integer, 'null'] }
+        identityStatus: { type: string, enum: [VERIFIED, REJECTED] }
+        reviewSource: { type: string }
+        linkedTransactionCount: { type: integer, format: int64 }
+        pendingCommandStatus: { type: [string, 'null'], enum: [PENDING, RUNNING, null] }
+
+    ComplexIdentityReviewCommand:
+      type: object
+      required: [complexId, expectedRevisionId, decision, reason]
+      properties:
+        complexId: { type: string, format: uuid }
+        expectedRevisionId: { type: integer, format: int64 }
+        decision: { type: string, enum: [VERIFIED, REJECTED, UNVERIFIED] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        reviewer: { type: [string, 'null'] }
+
+    ComplexIdentityReviewResult:
+      type: object
+      required: [commandId, status]
+      properties:
+        commandId: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING, RUNNING, DONE, FAILED] }
+
+    CrosswalkCandidate:
+      type: object
+      required: [revisionId, projectId, complexId]
+      properties:
+        revisionId: { type: integer, format: int64 }
+        projectId: { type: string, format: uuid }
+        complexId: { type: string, format: uuid }
+        projectLabel: { type: [string, 'null'] }
+        projectAddress: { type: [string, 'null'] }
+        projectLat: { type: [number, 'null'] }
+        projectLng: { type: [number, 'null'] }
+        plannedMoveInYm: { type: [string, 'null'] }
+        complexAddress: { type: [string, 'null'] }
+        complexLat: { type: [number, 'null'] }
+        complexLng: { type: [number, 'null'] }
+        approvalDate: { type: [string, 'null'], format: date }
+        householdCount: { type: [integer, 'null'] }
+        distanceMeters: { type: [integer, 'null'] }
+
+    CrosswalkReviewCommand:
+      type: object
+      required: [projectId, complexId, expectedRevisionId, decision, reason]
+      properties:
+        projectId: { type: string, format: uuid }
+        complexId: { type: string, format: uuid }
+        expectedRevisionId: { type: integer, format: int64 }
+        decision: { type: string, enum: [VERIFIED, REJECTED] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        reviewer: { type: [string, 'null'] }
+
+    CrosswalkReviewResult:
+      type: object
+      required: [commandId, status]
+      properties:
+        commandId: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING, RUNNING, DONE, FAILED] }
+
+    AnnouncementClassificationReviewCommand:
+      type: object
+      required:
+        [announcementId, propertyInterest, resupplyReason, occupancyState, reason]
+      properties:
+        announcementId: { type: integer, format: int64 }
+        expectedRevisionId: { type: [integer, 'null'], format: int64 }
+        propertyInterest:
+          { type: string, enum: [COMPLETED_OWNERSHIP, PRESALE_RIGHT, OCCUPANCY_RIGHT, UNKNOWN] }
+        resupplyReason:
+          { type: string, enum: [INITIAL_SUPPLY, REMAINDER, CONTRACT_CANCELLATION, ILLEGAL_ACT_REISSUE, OPTIONAL_SUPPLY, UNKNOWN] }
+        occupancyState: { type: string, enum: [PRE_OCCUPANCY, POST_OCCUPANCY, UNKNOWN] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        reviewer: { type: [string, 'null'] }
+
+    AnnouncementClassificationReviewResult:
+      type: object
+      required: [commandId, status]
+      properties:
+        commandId: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING, RUNNING, DONE, FAILED] }
+
     ShadowMarginPublication:
       type: object
       required: [publicationId, announcementId, publicationScope, publishedAt, calculationDate, calculatedAt, formulaVersion, configVersion, status, expectedPrimaryUnitCount, completedPrimaryUnitCount, snapshotCount, unavailableCount]
@@ -660,6 +804,7 @@ components:
         pointEstimateManwon: { type: [number, 'null'] }
         evidenceP25Manwon: { type: [number, 'null'] }
         evidenceP75Manwon: { type: [number, 'null'] }
+        supplyAmountManwon: { type: [integer, 'null'], format: int64 }
         transactionCount: { type: integer }
         distinctComplexCount: { type: integer }
         marketAsOfDate: { type: [string, 'null'], format: date }
@@ -667,6 +812,40 @@ components:
         comparableEndDate: { type: [string, 'null'], format: date }
         indexCode: { type: [string, 'null'] }
         indexReferenceMonth: { type: [string, 'null'] }
+
+    PrivateMarginUnit:
+      type: object
+      description: 개인용 SHADOW 참고값. 정식 감정평가나 공개 승인 결과가 아니다.
+      required: [snapshotId, valuationBasis, transactionCount, distinctComplexCount]
+      properties:
+        snapshotId: { type: integer, format: int64 }
+        houseType: { type: [string, 'null'] }
+        areaM2: { type: [number, 'null'] }
+        valuationBasis: { type: string, enum: [CURRENT_COMPLETED_OWNERSHIP, COMPLETED_HOME_REFERENCE] }
+        supplyAmountManwon: { type: [integer, 'null'], format: int64, description: 공고 공급금액. 선택 옵션·취득·금융·세금 비용 제외 }
+        pointEstimateManwon: { type: [number, 'null'], description: 미승인 SHADOW 비교가격 중앙값 }
+        evidenceP25Manwon: { type: [number, 'null'] }
+        evidenceP75Manwon: { type: [number, 'null'] }
+        simplePriceDifferenceManwon: { type: [number, 'null'], description: 비교가격 중앙값 - 공급금액 }
+        simplePriceDifferenceRatio: { type: [number, 'null'], description: 단순 가격차이 / 비교가격 중앙값 }
+        transactionCount: { type: integer }
+        distinctComplexCount: { type: integer }
+        unavailableReason: { type: [string, 'null'] }
+        marketAsOfDate: { type: [string, 'null'], format: date }
+        evidenceCutoffDate: { type: [string, 'null'], format: date }
+
+    PrivateMarginView:
+      type: object
+      description: SAFETY_MARGIN_PRIVATE_VIEW_ENABLED=true인 개인용 환경에서만 채워지는 SHADOW 결과
+      required: [publicationId, calculationDate, calculatedAt, formulaVersion, units]
+      properties:
+        publicationId: { type: integer, format: int64 }
+        calculationDate: { type: string, format: date }
+        calculatedAt: { type: string, format: date-time }
+        formulaVersion: { type: string }
+        units:
+          type: array
+          items: { $ref: '#/components/schemas/PrivateMarginUnit' }
 
     ShadowMarginDetail:
       type: object
@@ -722,7 +901,7 @@ components:
       type: object
       required: [source]
       properties:
-        source: { type: string, enum: [applyhome, lh, molit, ecos] }
+        source: { type: string, enum: [applyhome, lh, molit, ecos, margin_shadow] }
 
     CollectionFailureReason:
       type: object
@@ -1195,6 +1374,131 @@ paths:
       security: [{ internalToken: [] }]
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SourceHealthItem' } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/classifications/candidates:
+    get:
+      tags: [internal]
+      summary: SHADOW 평가용 공고 분류 검토 후보 조회
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AnnouncementClassificationCandidate' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/complex-identity/candidates:
+    get:
+      tags: [internal]
+      summary: canonical 단지 identity 검토 후보 조회
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ComplexIdentityCandidate' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/complex-identity/reviewed:
+    get:
+      tags: [internal]
+      summary: identity 결정 완료 단지와 연결 거래 영향 조회
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ReviewedComplex' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/complex-identity/review:
+    post:
+      tags: [internal]
+      summary: canonical 단지 identity 검토 command 발행
+      security: [{ internalToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComplexIdentityReviewCommand' }
+      responses:
+        '200':
+          description: command 발행됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComplexIdentityReviewResult' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/crosswalk/candidates:
+    get:
+      tags: [internal]
+      summary: project↔canonical complex 수동 검토 후보 조회
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CrosswalkCandidate' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/crosswalk/review:
+    post:
+      tags: [internal]
+      summary: project↔canonical complex 검토 command 발행
+      security: [{ internalToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrosswalkReviewCommand' }
+      responses:
+        '200':
+          description: command 발행됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrosswalkReviewResult' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '403': { $ref: '#/components/responses/Error403' }
+
+  /internal/margin/classifications/review:
+    post:
+      tags: [internal]
+      summary: 공고 분류 검토 command 발행
+      security: [{ internalToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnouncementClassificationReviewCommand' }
+      responses:
+        '200':
+          description: command 발행됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnouncementClassificationReviewResult' }
+        '400': { $ref: '#/components/responses/Error400' }
         '403': { $ref: '#/components/responses/Error403' }
 
   /internal/margin/shadow:

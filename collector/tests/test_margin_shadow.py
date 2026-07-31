@@ -6,8 +6,10 @@ from decimal import Decimal
 from jipbyul_collector.margin.shadow import (
     ComparableTransaction,
     CompletedTarget,
+    ReferenceTransaction,
     calculate_margin,
     select_completed_comparables,
+    select_new_supply_reference,
 )
 
 TARGET = CompletedTarget("target", "1111010100", Decimal("84"), 2020, 500)
@@ -81,6 +83,58 @@ def test_ineligible_rows_do_not_satisfy_minimum_evidence():
 
     assert result.unavailable_reason == "INSUFFICIENT_COMPARABLES"
     assert result.attempted_policies[-1] == "CO_B12_Y10"
+    assert result.point_estimate_manwon is None
+    assert result.transaction_count == 0
+
+
+def test_insufficient_pool_keeps_private_provisional_estimate_without_passing_gate():
+    rows = [
+        _tx(i, "target", 100_000 + i * 1_000, date(2026, 5, i + 1))
+        for i in range(4)
+    ]
+
+    result = select_completed_comparables(
+        target=TARGET,
+        transactions=rows,
+        calculation_date=date(2026, 7, 20),
+        comparable_end_date=date(2026, 6, 30),
+        reference_index=Decimal("100"),
+    )
+
+    assert result.unavailable_reason == "INSUFFICIENT_COMPARABLES"
+    assert result.candidate_policy_id == "CO_A06"
+    assert result.attempted_policies[-1] == "CO_B12_Y10"
+    assert result.point_estimate_manwon == Decimal("101500")
+    assert result.transaction_count == 4
+    assert result.distinct_complex_count == 1
+    assert len(result.included) == 4
+    assert {row.reason for row in result.audited if row.included} == {"INCLUDED"}
+
+
+def test_new_supply_reference_weights_district_complexes_equally_and_scales_area():
+    rows = [
+        ReferenceTransaction(i, "many", Decimal("60"), Decimal("90000"), date(2026, 5, i + 1))
+        for i in range(4)
+    ]
+    rows.extend(
+        [
+            ReferenceTransaction(10, "second", Decimal("60"), Decimal("120000"), date(2026, 5, 10)),
+            ReferenceTransaction(11, "third", Decimal("60"), Decimal("150000"), date(2026, 5, 11)),
+        ]
+    )
+
+    result = select_new_supply_reference(
+        target_area_m2=Decimal("59"),
+        transactions=rows,
+        comparable_end_date=date(2026, 6, 16),
+    )
+
+    assert result.candidate_policy_id == "REF_GU06"
+    assert result.evidence_basis == "COMPLETED_HOME_REFERENCE"
+    assert result.unavailable_reason == "REFERENCE_ONLY"
+    assert result.transaction_count == 6
+    assert result.distinct_complex_count == 3
+    assert result.point_estimate_manwon == Decimal("118000")
 
 
 def test_top_only_never_returns_negative_and_requires_verified_global_upper_bound():

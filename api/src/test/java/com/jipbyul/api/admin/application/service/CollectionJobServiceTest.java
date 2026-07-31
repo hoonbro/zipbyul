@@ -1,6 +1,7 @@
 package com.jipbyul.api.admin.application.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -19,5 +20,15 @@ class CollectionJobServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("applyhome/lh/molit/ecos");
         verifyNoInteractions(store);
+    }
+
+    @Test
+    void enqueuesMarginShadowThroughTheDatabaseJobBoundary() {
+        CollectionJobStore store = mock(CollectionJobStore.class);
+        CollectionJobService service = new CollectionJobService(store);
+
+        service.enqueue("margin_shadow");
+
+        verify(store).enqueue("margin_shadow");
     }
 }

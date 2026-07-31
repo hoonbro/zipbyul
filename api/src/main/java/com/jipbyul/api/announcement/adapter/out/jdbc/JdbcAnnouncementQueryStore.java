@@ -97,6 +97,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
     public Optional<AnnouncementDetail> detail(long id) {
         return jdbcClient.sql("""
                 SELECT ha.id, ha.pblanc_no, ha.title, ha.supply_type, ha.gu_name, ha.bjd_code,
+                       ha.dong_name,
                        ha.apply_start, ha.apply_end, ha.winner_announce_date, ha.contract_date,
                        ha.source_url, ha.summary_json, ha.collected_at, ha.updated_at,
                        ha.price_cap_yn,
@@ -295,6 +296,7 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                 rs.getString("supply_type"),
                 rs.getString("gu_name"),
                 rs.getString("bjd_code"),
+                rs.getString("dong_name"),
                 rs.getObject("apply_start", LocalDate.class),
                 rs.getObject("apply_end", LocalDate.class),
                 rs.getObject("winner_announce_date", LocalDate.class),
@@ -322,8 +324,27 @@ public class JdbcAnnouncementQueryStore implements AnnouncementQueryStore {
                 rs.getObject("min_monthly_rent_won", Long.class),
                 loadSchedules(announcementId),
                 loadSites(announcementId),
+                loadUnitAreas(announcementId),
                 loadAttachments(announcementId),
-                loadEligibilities(announcementId));
+                loadEligibilities(announcementId),
+                null);
+    }
+
+    /**
+     * 공고의 전용면적 목록(오름차순, 중복 제거).
+     *
+     * <p>청약홈 분양·무순위 공고는 주택형이 announcement_unit에만 있고 announcement_site는
+     * 비어 있다(LH 공고 전용). 면적대 기준 실거래 조회가 이 목록을 쓴다.
+     */
+    private List<java.math.BigDecimal> loadUnitAreas(long announcementId) {
+        return jdbcClient.sql("""
+                SELECT DISTINCT area_m2 FROM announcement_unit
+                WHERE announcement_id=:id AND area_m2 IS NOT NULL
+                ORDER BY area_m2
+                """)
+                .param("id", announcementId)
+                .query((rs, rowNum) -> rs.getBigDecimal("area_m2"))
+                .list();
     }
 
     private List<AnnouncementSchedule> loadSchedules(long announcementId) {

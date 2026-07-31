@@ -8,7 +8,10 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from ..common.db import get_conn
-from .shadow_loader import evaluate_completed_ownership_shadow
+from .shadow_loader import (
+    evaluate_completed_ownership_shadow,
+    evaluate_private_new_supply_shadow,
+)
 
 logger = logging.getLogger(__name__)
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -38,10 +41,40 @@ def run_completed_ownership_shadow_batch(
                 WHERE known_at < %s
                 ORDER BY announcement_id, known_at DESC, id DESC
             )
-            SELECT classification.announcement_id
-            FROM latest_classification classification
-            WHERE classification.property_interest='COMPLETED_OWNERSHIP'
-              AND classification.occupancy_state='POST_OCCUPANCY'
+            SELECT announcement.id AS announcement_id,
+                   CASE
+                     WHEN classification.property_interest='COMPLETED_OWNERSHIP'
+                      AND classification.occupancy_state='POST_OCCUPANCY'
+                     THEN 'COMPLETED_OWNERSHIP'
+                     ELSE 'NEW_SUPPLY_REFERENCE'
+                   END AS evaluation_mode
+            FROM housing_announcements announcement
+            LEFT JOIN latest_classification classification
+              ON classification.announcement_id=announcement.id
+            WHERE (
+                (
+                  classification.property_interest='COMPLETED_OWNERSHIP'
+                  AND classification.occupancy_state='POST_OCCUPANCY'
+                )
+                OR (
+                  announcement.is_displayable=true
+                  AND announcement.source_code IN (
+                    'APPLYHOME_APT', 'APPLYHOME_UNRANKED'
+                  )
+                  AND announcement.supply_type IN (
+                    'PRIVATE_SALE', 'PUBLIC_SALE', 'UNRANKED'
+                  )
+                  AND announcement.winner_announce_date >= %s
+                  AND announcement.summary_json->>'입주예정월' ~ '^[0-9]{6}$'
+                  AND announcement.summary_json->>'입주예정월' >= %s
+                  AND EXISTS (
+                    SELECT 1
+                    FROM announcement_unit unit
+                    WHERE unit.announcement_id=announcement.id
+                      AND unit.supply_amount_manwon > 0
+                  )
+                )
+              )
               AND NOT EXISTS (
                   SELECT 1
                   FROM margin_evaluation_publication_current current
@@ -51,14 +84,20 @@ def run_completed_ownership_shadow_batch(
                     ON evaluation.id=publication.evaluation_announcement_id
                   JOIN margin_evaluation_batch batch
                     ON batch.id=evaluation.evaluation_batch_id
-                  WHERE current.announcement_id=classification.announcement_id
+                  WHERE current.announcement_id=announcement.id
                     AND current.publication_scope='SHADOW'
                     AND batch.calculation_date=%s
               )
-            ORDER BY classification.announcement_id
+            ORDER BY evaluation_mode, announcement.id
             LIMIT %s
             """,
-            (calculation_end, calculation_date, max(batch_size, 1)),
+            (
+                calculation_end,
+                calculation_date - timedelta(days=60),
+                calculation_date.strftime("%Y%m"),
+                calculation_date,
+                max(batch_size, 1),
+            ),
         ).fetchall()
 
     completed = 0
@@ -67,11 +106,18 @@ def run_completed_ownership_shadow_batch(
         announcement_id = row["announcement_id"]
         try:
             with get_conn() as conn:
-                evaluate_completed_ownership_shadow(
-                    conn,
-                    announcement_id=announcement_id,
-                    calculation_date=calculation_date,
-                )
+                if row.get("evaluation_mode") == "NEW_SUPPLY_REFERENCE":
+                    evaluate_private_new_supply_shadow(
+                        conn,
+                        announcement_id=announcement_id,
+                        calculation_date=calculation_date,
+                    )
+                else:
+                    evaluate_completed_ownership_shadow(
+                        conn,
+                        announcement_id=announcement_id,
+                        calculation_date=calculation_date,
+                    )
             completed += 1
         except Exception as exc:  # noqa: BLE001 - 공고 실패를 다음 공고와 격리
             failed += 1

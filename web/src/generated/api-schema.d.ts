@@ -580,7 +580,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description 접수 마감일 오름차순(동일 마감일은 id 오름차순, 마감일 없음은 마지막)으로 정렬 */
                 200: {
                     headers: {
                         "Cache-Control": components["headers"]["LegacyMarginCacheControl"];
@@ -1114,6 +1114,411 @@ export interface paths {
                     };
                 };
                 403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/classifications/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SHADOW 평가용 공고 분류 검토 후보 조회 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementClassificationCandidate"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/complex-identity/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** canonical 단지 identity 검토 후보 조회 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ComplexIdentityCandidate"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/complex-identity/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** identity 결정 완료 단지와 연결 거래 영향 조회 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewedComplex"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/complex-identity/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** canonical 단지 identity 검토 command 발행 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ComplexIdentityReviewCommand"];
+                };
+            };
+            responses: {
+                /** @description command 발행됨 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ComplexIdentityReviewResult"];
+                    };
+                };
+                400: components["responses"]["Error400"];
+                403: components["responses"]["Error403"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/crosswalk/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** project↔canonical complex 수동 검토 후보 조회 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrosswalkCandidate"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/crosswalk/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** project↔canonical complex 검토 command 발행 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CrosswalkReviewCommand"];
+                };
+            };
+            responses: {
+                /** @description command 발행됨 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrosswalkReviewResult"];
+                    };
+                };
+                400: components["responses"]["Error400"];
+                403: components["responses"]["Error403"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/classifications/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 공고 분류 검토 command 발행 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AnnouncementClassificationReviewCommand"];
+                };
+            };
+            responses: {
+                /** @description command 발행됨 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementClassificationReviewResult"];
+                    };
+                };
+                400: components["responses"]["Error400"];
+                403: components["responses"]["Error403"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/shadow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 현재 Phase 2 SHADOW publication 목록 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShadowMarginPublication"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/shadow/{publicationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phase 2 SHADOW publication 주택형 snapshot 상세 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicationId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShadowMarginDetail"];
+                    };
+                };
+                403: components["responses"]["Error403"];
+                404: components["responses"]["Error404"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/margin/shadow/snapshots/{snapshotId}/comparables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phase 2 SHADOW snapshot 사용·제외 비교거래 근거 */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 생략하면 사용·제외 전체 */
+                    included?: boolean;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    snapshotId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShadowMarginComparable"][];
+                    };
+                };
+                403: components["responses"]["Error403"];
+                404: components["responses"]["Error404"];
             };
         };
         put?: never;
@@ -1849,6 +2254,8 @@ export interface components {
             guName?: string;
             dongName?: string | null;
             buildYear?: number | null;
+            /** @description 총 세대수 (K-apt */
+            householdCount?: number | null;
             /**
              * Format: int64
              * @description 최근 6개월 거래 건수 (W6/M7 헤더)
@@ -1856,6 +2263,18 @@ export interface components {
             recentTransactionCount?: number;
             saleTrend?: components["schemas"]["ComplexTrendPoint"][];
             bandSummary?: components["schemas"]["ComplexBandSummary"][];
+            /** @description 이 단지의 진행중·예정 공고(announcement_site 매칭, 마감 임박순). 다단지 공고 포함 */
+            announcements?: {
+                /** Format: int64 */
+                id?: number;
+                title?: string;
+                /** @enum {string} */
+                supplyType?: "PRIVATE_SALE" | "UNRANKED" | "OFFICETEL" | "PUBLIC_SALE" | "HAPPY_HOUSE" | "NATIONAL_RENTAL" | "PURCHASE_RENTAL" | "JEONSE_RENTAL" | "YOUTH_SAFE_HOUSE" | "LONG_TERM_JEONSE";
+                /** Format: date */
+                applyStart?: string | null;
+                /** Format: date */
+                applyEnd?: string | null;
+            }[];
             recentTransactions?: components["schemas"]["RecentTransactionItem"][];
         };
         FeedHome: {
@@ -2022,6 +2441,8 @@ export interface components {
             address?: string | null;
             regionName?: string | null;
             dongName?: string | null;
+            /** @description 결합된 단지 정규화명(COMPLEX만 */
+            complexNorm?: string | null;
             offerings?: components["schemas"]["AnnouncementOffering"][];
         };
         AnnouncementAttachment: {
@@ -2120,6 +2541,8 @@ export interface components {
              * @description legacy 안전마진 상세. Phase 0부터 항상 null
              */
             margin?: components["schemas"]["AnnouncementMargin"] | null;
+            /** @description 개인용 설정이 켜진 경우에만 제공하는 미승인 SHADOW 참고값 */
+            privateMargin?: components["schemas"]["PrivateMarginView"] | null;
             schedules?: components["schemas"]["AnnouncementSchedule"][];
             sites?: components["schemas"]["AnnouncementSite"][];
             attachments?: components["schemas"]["AnnouncementAttachment"][];
@@ -2187,6 +2610,269 @@ export interface components {
             failedRuns24h?: number;
             displayAvailable?: boolean;
         };
+        AnnouncementClassificationCandidate: {
+            /** Format: int64 */
+            announcementId: number;
+            /** Format: uuid */
+            projectId: string;
+            title: string;
+            sourceCode: string;
+            guName?: string | null;
+            /** Format: int64 */
+            classificationRevisionId?: number | null;
+            /** @enum {string} */
+            propertyInterest: "COMPLETED_OWNERSHIP" | "PRESALE_RIGHT" | "OCCUPANCY_RIGHT" | "UNKNOWN";
+            /** @enum {string} */
+            resupplyReason: "INITIAL_SUPPLY" | "REMAINDER" | "CONTRACT_CANCELLATION" | "ILLEGAL_ACT_REISSUE" | "OPTIONAL_SUPPLY" | "UNKNOWN";
+            /** @enum {string} */
+            occupancyState: "PRE_OCCUPANCY" | "POST_OCCUPANCY" | "UNKNOWN";
+            projectAddress?: string | null;
+            plannedMoveInYm?: string | null;
+            complexAddress?: string | null;
+            /** Format: date */
+            approvalDate?: string | null;
+            householdCount?: number | null;
+            hasCoordinates: boolean;
+            activeUnitCount: number;
+            /** @enum {string|null} */
+            pendingCommandStatus?: "PENDING" | "RUNNING" | null;
+        };
+        ComplexIdentityCandidate: {
+            /** Format: int64 */
+            revisionId: number;
+            /** Format: uuid */
+            complexId: string;
+            displayName: string;
+            address: string;
+            guName: string;
+            /** Format: date */
+            approvalDate?: string | null;
+            householdCount?: number | null;
+            hasCoordinates: boolean;
+            geocodeStatus?: string | null;
+            matchKey?: string | null;
+            matchValue?: string | null;
+            /** Format: int64 */
+            linkableTransactionCount: number;
+            /** Format: date */
+            lastContractDate?: string | null;
+            /** @enum {string|null} */
+            pendingCommandStatus?: "PENDING" | "RUNNING" | null;
+        };
+        ReviewedComplex: {
+            /** Format: int64 */
+            revisionId: number;
+            /** Format: uuid */
+            complexId: string;
+            displayName: string;
+            address: string;
+            guName: string;
+            /** Format: date */
+            approvalDate?: string | null;
+            householdCount?: number | null;
+            /** @enum {string} */
+            identityStatus: "VERIFIED" | "REJECTED";
+            reviewSource: string;
+            /** Format: int64 */
+            linkedTransactionCount: number;
+            /** @enum {string|null} */
+            pendingCommandStatus?: "PENDING" | "RUNNING" | null;
+        };
+        ComplexIdentityReviewCommand: {
+            /** Format: uuid */
+            complexId: string;
+            /** Format: int64 */
+            expectedRevisionId: number;
+            /** @enum {string} */
+            decision: "VERIFIED" | "REJECTED" | "UNVERIFIED";
+            reason: string;
+            reviewer?: string | null;
+        };
+        ComplexIdentityReviewResult: {
+            /** Format: int64 */
+            commandId: number;
+            /** @enum {string} */
+            status: "PENDING" | "RUNNING" | "DONE" | "FAILED";
+        };
+        CrosswalkCandidate: {
+            /** Format: int64 */
+            revisionId: number;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            complexId: string;
+            projectLabel?: string | null;
+            projectAddress?: string | null;
+            projectLat?: number | null;
+            projectLng?: number | null;
+            plannedMoveInYm?: string | null;
+            complexAddress?: string | null;
+            complexLat?: number | null;
+            complexLng?: number | null;
+            /** Format: date */
+            approvalDate?: string | null;
+            householdCount?: number | null;
+            distanceMeters?: number | null;
+        };
+        CrosswalkReviewCommand: {
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            complexId: string;
+            /** Format: int64 */
+            expectedRevisionId: number;
+            /** @enum {string} */
+            decision: "VERIFIED" | "REJECTED";
+            reason: string;
+            reviewer?: string | null;
+        };
+        CrosswalkReviewResult: {
+            /** Format: int64 */
+            commandId: number;
+            /** @enum {string} */
+            status: "PENDING" | "RUNNING" | "DONE" | "FAILED";
+        };
+        AnnouncementClassificationReviewCommand: {
+            /** Format: int64 */
+            announcementId: number;
+            /** Format: int64 */
+            expectedRevisionId?: number | null;
+            /** @enum {string} */
+            propertyInterest: "COMPLETED_OWNERSHIP" | "PRESALE_RIGHT" | "OCCUPANCY_RIGHT" | "UNKNOWN";
+            /** @enum {string} */
+            resupplyReason: "INITIAL_SUPPLY" | "REMAINDER" | "CONTRACT_CANCELLATION" | "ILLEGAL_ACT_REISSUE" | "OPTIONAL_SUPPLY" | "UNKNOWN";
+            /** @enum {string} */
+            occupancyState: "PRE_OCCUPANCY" | "POST_OCCUPANCY" | "UNKNOWN";
+            reason: string;
+            reviewer?: string | null;
+        };
+        AnnouncementClassificationReviewResult: {
+            /** Format: int64 */
+            commandId: number;
+            /** @enum {string} */
+            status: "PENDING" | "RUNNING" | "DONE" | "FAILED";
+        };
+        ShadowMarginPublication: {
+            /** Format: int64 */
+            publicationId: number;
+            /** Format: int64 */
+            announcementId: number;
+            announcementTitle?: string | null;
+            /** @enum {string} */
+            publicationScope: "SHADOW";
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: date */
+            calculationDate: string;
+            /** Format: date-time */
+            calculatedAt: string;
+            formulaVersion: string;
+            configVersion: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "FAILED";
+            expectedPrimaryUnitCount: number;
+            completedPrimaryUnitCount: number;
+            snapshotCount: number;
+            unavailableCount: number;
+        };
+        ShadowMarginSnapshot: {
+            /** Format: int64 */
+            snapshotId?: number;
+            /** Format: int64 */
+            announcementUnitId?: number;
+            houseType?: string | null;
+            areaM2?: number | null;
+            /** @enum {string} */
+            evaluationRole?: "PRIMARY" | "REFERENCE";
+            valuationBasis?: string;
+            candidatePolicyId?: string | null;
+            evidenceBasis?: string | null;
+            /** @enum {string|null} */
+            capturedModelStatus?: "SHADOW" | null;
+            priceVerdict?: string | null;
+            unavailableReason?: string | null;
+            pointEstimateManwon?: number | null;
+            evidenceP25Manwon?: number | null;
+            evidenceP75Manwon?: number | null;
+            /** Format: int64 */
+            supplyAmountManwon?: number | null;
+            transactionCount?: number;
+            distinctComplexCount?: number;
+            /** Format: date */
+            marketAsOfDate?: string | null;
+            /** Format: date */
+            evidenceCutoffDate?: string | null;
+            /** Format: date */
+            comparableEndDate?: string | null;
+            indexCode?: string | null;
+            indexReferenceMonth?: string | null;
+        };
+        /** @description 개인용 SHADOW 참고값. 정식 감정평가나 공개 승인 결과가 아니다. */
+        PrivateMarginUnit: {
+            /** Format: int64 */
+            snapshotId: number;
+            houseType?: string | null;
+            areaM2?: number | null;
+            /** @enum {string} */
+            valuationBasis: "CURRENT_COMPLETED_OWNERSHIP" | "COMPLETED_HOME_REFERENCE";
+            /**
+             * Format: int64
+             * @description 공고 공급금액. 선택 옵션·취득·금융·세금 비용 제외
+             */
+            supplyAmountManwon?: number | null;
+            /** @description 미승인 SHADOW 비교가격 중앙값 */
+            pointEstimateManwon?: number | null;
+            evidenceP25Manwon?: number | null;
+            evidenceP75Manwon?: number | null;
+            /** @description 비교가격 중앙값 - 공급금액 */
+            simplePriceDifferenceManwon?: number | null;
+            /** @description 단순 가격차이 / 비교가격 중앙값 */
+            simplePriceDifferenceRatio?: number | null;
+            transactionCount: number;
+            distinctComplexCount: number;
+            unavailableReason?: string | null;
+            /** Format: date */
+            marketAsOfDate?: string | null;
+            /** Format: date */
+            evidenceCutoffDate?: string | null;
+        };
+        /** @description SAFETY_MARGIN_PRIVATE_VIEW_ENABLED=true인 개인용 환경에서만 채워지는 SHADOW 결과 */
+        PrivateMarginView: {
+            /** Format: int64 */
+            publicationId: number;
+            /** Format: date */
+            calculationDate: string;
+            /** Format: date-time */
+            calculatedAt: string;
+            formulaVersion: string;
+            units: components["schemas"]["PrivateMarginUnit"][];
+        };
+        ShadowMarginDetail: {
+            publication: components["schemas"]["ShadowMarginPublication"];
+            snapshots: components["schemas"]["ShadowMarginSnapshot"][];
+        };
+        ShadowMarginComparable: {
+            /** Format: int64 */
+            comparableId?: number;
+            /** Format: int64 */
+            transactionRevisionId?: number;
+            included?: boolean;
+            reason?: string;
+            modelInputPrice?: number | null;
+            timeAdjustedPrice?: number | null;
+            candidateValue?: number | null;
+            /** Format: uuid */
+            complexId?: string | null;
+            propertyInterest?: string | null;
+            distanceM?: number | null;
+            rank?: number | null;
+            /** Format: date */
+            contractDate?: string;
+            areaM2?: number | null;
+            /** Format: int64 */
+            rawPriceManwon?: number | null;
+            dealingType?: string | null;
+        };
         /** @description 수집 실행 로그 1건(B1) — CRON/MANUAL 트리거·대상·결과·건수 */
         CollectJobLog: {
             /** Format: int64 */
@@ -2211,7 +2897,7 @@ export interface components {
         };
         CollectCommand: {
             /** @enum {string} */
-            source: "applyhome" | "lh" | "molit" | "ecos";
+            source: "applyhome" | "lh" | "molit" | "ecos" | "margin_shadow";
         };
         CollectionFailureReason: {
             adapter: string;

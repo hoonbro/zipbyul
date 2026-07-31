@@ -37,7 +37,8 @@ def test_db_loader_publishes_included_and_excluded_comparable_audit(postgres_get
             SELECT snapshot.id, snapshot.candidate_policy_id,
                    snapshot.point_estimate_manwon, snapshot.market_as_of_date,
                    snapshot.evidence_cutoff_date, snapshot.comparable_end_date,
-                   snapshot.index_code, snapshot.index_reference_month
+                   snapshot.index_code, snapshot.index_reference_month,
+                   snapshot.comparison_cost_high_manwon
             FROM margin_evaluation_snapshot snapshot
             JOIN margin_evaluation_subject subject
               ON subject.id=snapshot.evaluation_subject_id
@@ -65,6 +66,7 @@ def test_db_loader_publishes_included_and_excluded_comparable_audit(postgres_get
         assert snapshot["comparable_end_date"] == date(2026, 6, 7)
         assert snapshot["index_code"] == INDEX_CODE
         assert snapshot["index_reference_month"] == "2026-06"
+        assert snapshot["comparison_cost_high_manwon"] == 70_000
         assert [dict(row) for row in audit] == [
             {"included": True, "inclusion_or_exclusion_reason": "INCLUDED", "count": 5},
             {"included": False, "inclusion_or_exclusion_reason": "DIRECT_DEAL", "count": 1},
@@ -130,6 +132,45 @@ def test_shadow_batch_isolates_one_announcement_failure(monkeypatch):
     assert completed == [(20, CALCULATION_DATE)]
 
 
+def test_shadow_batch_routes_new_supply_to_reference_evaluation(monkeypatch):
+    class _Rows:
+        def fetchall(self):
+            return [
+                {
+                    "announcement_id": 30,
+                    "evaluation_mode": "NEW_SUPPLY_REFERENCE",
+                }
+            ]
+
+    class _Connection:
+        def execute(self, *_args, **_kwargs):
+            return _Rows()
+
+    @contextmanager
+    def fake_get_conn():
+        yield _Connection()
+
+    completed = []
+
+    def fake_evaluate(_conn, *, announcement_id, calculation_date):
+        completed.append((announcement_id, calculation_date))
+
+    monkeypatch.setattr(shadow_runner, "get_conn", fake_get_conn)
+    monkeypatch.setattr(
+        shadow_runner,
+        "evaluate_private_new_supply_shadow",
+        fake_evaluate,
+    )
+
+    result = shadow_runner.run_completed_ownership_shadow_batch(
+        calculation_date=CALCULATION_DATE,
+        batch_size=1,
+    )
+
+    assert result == shadow_runner.ShadowBatchResult(1, 1, 0)
+    assert completed == [(30, CALCULATION_DATE)]
+
+
 def _seed_target(conn, ref: str) -> tuple[int, int]:
     project_id = conn.execute(
         """
@@ -190,8 +231,9 @@ def _seed_target(conn, ref: str) -> tuple[int, int]:
     unit_id = conn.execute(
         """
         INSERT INTO announcement_unit
-            (announcement_id, house_type, area_m2, supply_count, dedup_hash)
-        VALUES (%s, '084.0000', 84, 5, %s)
+            (announcement_id, house_type, area_m2, supply_count,
+             supply_amount_manwon, dedup_hash)
+        VALUES (%s, '084.0000', 84, 5, 70000, %s)
         RETURNING id
         """,
         (announcement_id, hashlib.sha256(f"unit-{ref}".encode()).hexdigest()),

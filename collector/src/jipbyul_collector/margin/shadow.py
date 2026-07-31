@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -43,6 +43,16 @@ class ComparableTransaction:
     dealing_type: str | None = None
     market_price_coverage: str = "COMPLETED_ASSET_TRANSACTION_PRICE"
     contract_index: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class ReferenceTransaction:
+    transaction_revision_id: int
+    complex_key: str
+    area_m2: Decimal
+    price_manwon: Decimal
+    contract_date: date
+    dealing_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,6 +118,7 @@ def select_completed_comparables(
         return _unavailable("DATA_QUALITY_FAILED", ())
 
     attempted: list[str] = []
+    provisional: ComparableResult | None = None
     for policy_id, basis, months, max_year_diff in POLICY_ORDER:
         attempted.append(policy_id)
         eligible = []
@@ -132,31 +143,31 @@ def select_completed_comparables(
         )
         distinct = len({item.complex_id for item in evidence})
         enough = len(evidence) >= 5 if basis == "A" else len(evidence) >= 10 and distinct >= 3
+        if evidence and provisional is None:
+            provisional = _comparable_result(
+                policy_id=policy_id,
+                basis=basis,
+                evidence=evidence,
+                transactions=transactions,
+                exclusions=exclusions,
+                unavailable_reason="INSUFFICIENT_COMPARABLES",
+                attempted=tuple(attempted),
+            )
         if not enough:
             continue
 
-        if basis == "A":
-            distribution = [item.candidate_value for item in evidence]
-            evidence_basis = "SAME_COMPLEX"
-        else:
-            grouped: dict[str, list[Decimal]] = {}
-            for item in evidence:
-                grouped.setdefault(item.complex_id, []).append(item.candidate_value)
-            distribution = [_percentile(values, Decimal("0.5")) for values in grouped.values()]
-            evidence_basis = "NEARBY_COMPARABLE_COMPLEX"
-        return ComparableResult(
-            candidate_policy_id=policy_id,
-            evidence_basis=evidence_basis,
-            point_estimate_manwon=_percentile(distribution, Decimal("0.5")),
-            evidence_p25_manwon=_percentile(distribution, Decimal("0.25")),
-            evidence_p75_manwon=_percentile(distribution, Decimal("0.75")),
-            transaction_count=len(evidence),
-            distinct_complex_count=distinct,
-            included=evidence,
+        return _comparable_result(
+            policy_id=policy_id,
+            basis=basis,
+            evidence=evidence,
+            transactions=transactions,
+            exclusions=exclusions,
             unavailable_reason=None,
-            attempted_policies=tuple(attempted),
-            audited=_audit_rows(transactions, evidence, exclusions),
+            attempted=tuple(attempted),
         )
+    if provisional is not None:
+        return replace(provisional, attempted_policies=tuple(attempted))
+
     final_policy = POLICY_ORDER[-1]
     exclusions = {
         transaction.transaction_revision_id: _exclusion_reason(
@@ -183,6 +194,115 @@ def select_completed_comparables(
         "INSUFFICIENT_COMPARABLES",
         tuple(attempted),
         _audit_rows(transactions, (), exclusions),
+    )
+
+
+def select_new_supply_reference(
+    *,
+    target_area_m2: Decimal,
+    transactions: list[ReferenceTransaction],
+    comparable_end_date: date,
+) -> ComparableResult:
+    """입주 전 신축의 개인용 참고값을 같은 자치구 준공 APT 실거래로 만든다."""
+    if target_area_m2 <= 0:
+        return _unavailable("TARGET_AREA_INVALID", ())
+
+    area_width = min(
+        Decimal("5"),
+        max(Decimal("2"), target_area_m2 * Decimal("0.10")),
+    )
+    attempted = []
+    for months in (6, 12):
+        policy_id = f"REF_GU{months:02d}"
+        attempted.append(policy_id)
+        start_date = _subtract_months(comparable_end_date, months)
+        eligible = [
+            item
+            for item in transactions
+            if start_date < item.contract_date <= comparable_end_date
+            and item.dealing_type not in {"DIRECT", "직거래"}
+            and abs(item.area_m2 - target_area_m2) <= area_width
+        ]
+        if not eligible:
+            continue
+
+        evidence = tuple(
+            ComparableEvidence(
+                transaction_revision_id=item.transaction_revision_id,
+                complex_id=item.complex_key,
+                model_input_price=item.price_manwon,
+                time_adjusted_price=item.price_manwon,
+                candidate_value=item.price_manwon / item.area_m2 * target_area_m2,
+            )
+            for item in eligible
+        )
+        grouped: dict[str, list[Decimal]] = {}
+        for item in evidence:
+            grouped.setdefault(item.complex_id, []).append(item.candidate_value)
+        complex_medians = [
+            _percentile(values, Decimal("0.5")) for values in grouped.values()
+        ]
+        audits = tuple(
+            ComparableAudit(
+                transaction_revision_id=item.transaction_revision_id,
+                included=True,
+                reason="INCLUDED_DISTRICT_REFERENCE",
+                complex_id=None,
+                property_interest="COMPLETED_OWNERSHIP",
+                distance_m=None,
+                model_input_price=evidence_item.model_input_price,
+                time_adjusted_price=evidence_item.time_adjusted_price,
+                candidate_value=evidence_item.candidate_value,
+            )
+            for item, evidence_item in zip(eligible, evidence, strict=True)
+        )
+        return ComparableResult(
+            candidate_policy_id=policy_id,
+            evidence_basis="COMPLETED_HOME_REFERENCE",
+            point_estimate_manwon=_percentile(complex_medians, Decimal("0.5")),
+            evidence_p25_manwon=_percentile(complex_medians, Decimal("0.25")),
+            evidence_p75_manwon=_percentile(complex_medians, Decimal("0.75")),
+            transaction_count=len(evidence),
+            distinct_complex_count=len(grouped),
+            included=evidence,
+            unavailable_reason="REFERENCE_ONLY",
+            attempted_policies=tuple(attempted),
+            audited=audits,
+        )
+    return _unavailable("INSUFFICIENT_COMPARABLES", tuple(attempted))
+
+
+def _comparable_result(
+    *,
+    policy_id: str,
+    basis: str,
+    evidence: tuple[ComparableEvidence, ...],
+    transactions: list[ComparableTransaction],
+    exclusions: dict[int, str],
+    unavailable_reason: str | None,
+    attempted: tuple[str, ...],
+) -> ComparableResult:
+    if basis == "A":
+        distribution = [item.candidate_value for item in evidence]
+        evidence_basis = "SAME_COMPLEX"
+    else:
+        grouped: dict[str, list[Decimal]] = {}
+        for item in evidence:
+            grouped.setdefault(item.complex_id, []).append(item.candidate_value)
+        distribution = [_percentile(values, Decimal("0.5")) for values in grouped.values()]
+        evidence_basis = "NEARBY_COMPARABLE_COMPLEX"
+    return ComparableResult(
+        candidate_policy_id=policy_id,
+        evidence_basis=evidence_basis,
+        point_estimate_manwon=_percentile(distribution, Decimal("0.5")),
+        evidence_p25_manwon=_percentile(distribution, Decimal("0.25")),
+        evidence_p75_manwon=_percentile(distribution, Decimal("0.75")),
+        transaction_count=len(evidence),
+        distinct_complex_count=len({item.complex_id for item in evidence}),
+        included=evidence,
+        unavailable_reason=unavailable_reason,
+        attempted_policies=attempted,
+        audited=_audit_rows(transactions, evidence, exclusions),
     )
 
 

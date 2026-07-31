@@ -27,8 +27,9 @@ def test_shadow_publication_is_complete_and_atomically_superseded(postgres_get_c
         unit_id = conn.execute(
             """
             INSERT INTO announcement_unit
-                (announcement_id, house_type, area_m2, supply_count, dedup_hash)
-            VALUES (%s, '084.0000', 84, 5, %s)
+                (announcement_id, house_type, area_m2, supply_count,
+                 supply_amount_manwon, dedup_hash)
+            VALUES (%s, '084.0000', 84, 5, 70000, %s)
             RETURNING id
             """,
             (announcement_id, hashlib.sha256(f"unit-{ref}".encode()).hexdigest()),
@@ -60,7 +61,12 @@ def test_shadow_publication_is_complete_and_atomically_superseded(postgres_get_c
             unavailable_reason=None,
             attempted_policies=("CO_A06",),
         )
-        unit = ShadowUnitResult(unit_id, unit_revision_id, comparable)
+        unit = ShadowUnitResult(
+            unit_id,
+            unit_revision_id,
+            comparable,
+            supply_amount_manwon=70_000,
+        )
 
         first = publish_completed_ownership_shadow(
             conn,
@@ -89,7 +95,9 @@ def test_shadow_publication_is_complete_and_atomically_superseded(postgres_get_c
         snapshot = conn.execute(
             """
             SELECT price_verdict, unavailable_reason, captured_model_status,
-                   point_estimate_manwon, transaction_count
+                   point_estimate_manwon, comparison_cost_high_manwon,
+                   price_range_coverage, supply_cost_coverage,
+                   cost_upper_bound_verified, limitations, transaction_count
             FROM margin_evaluation_snapshot snapshot
             JOIN margin_evaluation_subject subject ON subject.id=snapshot.evaluation_subject_id
             JOIN margin_evaluation_announcement evaluation
@@ -122,6 +130,11 @@ def test_shadow_publication_is_complete_and_atomically_superseded(postgres_get_c
             "unavailable_reason": "MODEL_UNCALIBRATED",
             "captured_model_status": "SHADOW",
             "point_estimate_manwon": Decimal("100000.00000000"),
+            "comparison_cost_high_manwon": Decimal("70000.00000000"),
+            "price_range_coverage": "TOP_ONLY",
+            "supply_cost_coverage": "BASE_SUPPLY_ONLY",
+            "cost_upper_bound_verified": False,
+            "limitations": ["PRIVATE_BASE_SUPPLY_ONLY"],
             "transaction_count": 5,
         }
         assert comparable_count == 5

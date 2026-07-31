@@ -98,6 +98,67 @@ def _append_revision_if_changed(conn, transaction_id: int) -> int | None:
     return revision_id
 
 
+def unlink_complex_transactions(conn, complex_id) -> int:
+    """단지 승격이 취소·반려될 때 그 단지에 붙은 실거래 연결을 해제한다.
+
+    매칭 키로 다시 유도하지 않고 실제로 연결된 `complex_id`를 기준으로 지운다.
+    승인 이후 원천 주소나 이름이 바뀌어 키가 달라졌더라도 남은 연결이 없어야 한다.
+    revision은 삭제하지 않고 해제 사실을 새 revision으로 append한다.
+    """
+    rows = conn.execute(
+        """
+        UPDATE real_estate_transactions tx
+        SET complex_id = NULL, identity_status = 'UNVERIFIED'
+        WHERE tx.complex_id = %s
+        RETURNING tx.id
+        """,
+        (complex_id,),
+    ).fetchall()
+    for row in rows:
+        _append_revision_if_changed(conn, row["id"])
+    return len(rows)
+
+
+def link_verified_complex_transactions(conn, complex_id) -> int:
+    """VERIFIED 승격된 canonical 단지의 실거래에 canonical identity를 부여한다.
+
+    거래가 지번을 신고했으면 지번 키로만 판정한다. 지번이 다르면 표기명이 같아도
+    연결하지 않는다(마곡엠밸리1~12단지처럼 이름이 겹치는 단지의 오연결 방지).
+    지번이 없는 거래에 한해 정규화 단지명으로 판정하며, 그 이름이 자치구 안에서
+    유일할 때만 인정한다. 두 키가 모두 모호하면 한 건도 연결하지 않는다.
+
+    사람이 승인한 단지에서만 호출되며, known_at은 연결이 확정된 현재 시각이다.
+    과거 시점의 계산은 이 연결을 보지 못한다(§17-1.4 과거 vintage 합성 금지).
+    """
+    rows = conn.execute(
+        """
+        UPDATE real_estate_transactions tx
+        SET complex_id = %s, identity_status = 'VERIFIED'
+        FROM margin_complex_match_key key
+        WHERE key.complex_id = %s
+          AND tx.gu_name = key.gu_name
+          AND CASE
+            WHEN nullif(tx.jibun, '') IS NOT NULL THEN
+              key.jibun_unique
+                AND tx.dong_name = key.dong_name
+                AND tx.jibun = key.jibun
+            ELSE
+              key.name_unique
+                AND regexp_replace(
+                      regexp_replace(tx.complex_name, '\\([^)]*\\)', '', 'g'),
+                      '[[:space:]]', '', 'g'
+                    ) = key.complex_norm
+          END
+          AND (tx.complex_id IS DISTINCT FROM %s OR tx.identity_status <> 'VERIFIED')
+        RETURNING tx.id
+        """,
+        (complex_id, complex_id, complex_id),
+    ).fetchall()
+    for row in rows:
+        _append_revision_if_changed(conn, row["id"])
+    return len(rows)
+
+
 def _make_hash(*parts) -> str:
     raw = "|".join(str(p) for p in parts)
     return hashlib.sha256(raw.encode()).hexdigest()

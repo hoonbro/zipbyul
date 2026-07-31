@@ -13,6 +13,8 @@ public interface ShadowMarginQueryStore {
 
     Optional<ShadowMarginPublication> publication(long publicationId);
 
+    Optional<ShadowMarginPublication> currentPublication(long announcementId);
+
     List<ShadowMarginSnapshot> snapshots(long publicationId);
 
     boolean shadowSnapshotExists(long snapshotId);
@@ -50,6 +52,7 @@ public interface ShadowMarginQueryStore {
             BigDecimal pointEstimateManwon,
             BigDecimal evidenceP25Manwon,
             BigDecimal evidenceP75Manwon,
+            Long supplyAmountManwon,
             int transactionCount,
             int distinctComplexCount,
             LocalDate marketAsOfDate,

@@ -1,6 +1,7 @@
 package com.jipbyul.api.margin.adapter.out.jdbc;
 
 import com.jipbyul.api.margin.application.port.out.ShadowMarginQueryStore;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -73,10 +74,28 @@ public class JdbcShadowMarginQueryStore implements ShadowMarginQueryStore {
     }
 
     @Override
+    public Optional<ShadowMarginPublication> currentPublication(long announcementId) {
+        return jdbcClient.sql(PUBLICATION_SELECT + """
+                JOIN margin_evaluation_publication_current current
+                  ON current.publication_id=publication.id
+                 AND current.announcement_id=publication.announcement_id
+                 AND current.publication_scope=publication.publication_scope
+                WHERE publication.announcement_id=:announcementId
+                  AND publication.publication_scope='SHADOW'
+                  AND announcement.is_displayable=true
+                GROUP BY publication.id, announcement.title, batch.id, evaluation.id
+                """)
+                .param("announcementId", announcementId)
+                .query(JdbcShadowMarginQueryStore::mapPublication)
+                .optional();
+    }
+
+    @Override
     public List<ShadowMarginSnapshot> snapshots(long publicationId) {
         return jdbcClient.sql("""
                 SELECT snapshot.id AS snapshot_id, snapshot.announcement_unit_id,
                        unit.house_type, unit.exclusive_area_m2,
+                       snapshot.comparison_cost_high_manwon AS supply_amount_manwon,
                        snapshot.evaluation_role, snapshot.valuation_basis,
                        snapshot.candidate_policy_id, snapshot.evidence_basis,
                        snapshot.captured_model_status, snapshot.price_verdict,
@@ -186,6 +205,7 @@ public class JdbcShadowMarginQueryStore implements ShadowMarginQueryStore {
                 rs.getBigDecimal("point_estimate_manwon"),
                 rs.getBigDecimal("evidence_p25_manwon"),
                 rs.getBigDecimal("evidence_p75_manwon"),
+                nullableLong(rs.getBigDecimal("supply_amount_manwon")),
                 rs.getInt("transaction_count"),
                 rs.getInt("distinct_complex_count"),
                 rs.getObject("market_as_of_date", LocalDate.class),
@@ -193,6 +213,10 @@ public class JdbcShadowMarginQueryStore implements ShadowMarginQueryStore {
                 rs.getObject("comparable_end_date", LocalDate.class),
                 rs.getString("index_code"),
                 rs.getString("index_reference_month"));
+    }
+
+    private static Long nullableLong(BigDecimal value) {
+        return value == null ? null : value.longValueExact();
     }
 
     private static ShadowMarginComparable mapComparable(ResultSet rs, int rowNum) throws SQLException {

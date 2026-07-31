@@ -1,9 +1,13 @@
 """순수 매핑/파싱 헬퍼 테스트 (외부 의존 없음)."""
 from datetime import date
 
+import pytest
+
+from jipbyul_collector.adapters import applyhome
 from jipbyul_collector.adapters.applyhome import (
     _dong_from_addr,
     _gu_from_addr,
+    _legal_dong_from_addr,
     _map_mdl_unit,
     _map_supply,
     _pblpvtrent_fields,
@@ -44,6 +48,51 @@ def test_dong_from_addr_extracts_legal_dong():
     assert _dong_from_addr("서울특별시 강동구 천호동 123") == "천호동"
     assert _dong_from_addr("서울특별시 성동구 행당동 45") == "행당동"
     assert _dong_from_addr(None) is None
+
+
+@pytest.fixture
+def dong_index(monkeypatch):
+    """active_dong_index() 대역 — 실제 region_code처럼 긴 이름 우선 정렬."""
+    index = {
+        "강남구":   (("자곡동", "1168010700"),),
+        "강동구":   (("천호동", "1174010100"),),
+        "강서구":   (("화곡동", "1150010200"),),
+        "양천구":   (("신정동", "1147010200"),),
+        "중구":     (("인현동2가", "1114016400"), ("인현동1가", "1114016300")),
+        "관악구":   (("신림동", "1162010100"),),
+        # 경기 읍면 지역은 법정리 이름 자체에 공백이 있다(실거래 dong_name과 동일 표기).
+        "남양주시": (("진접읍 연평리", "4136025329"),),
+    }
+    monkeypatch.setattr(applyhome, "active_dong_index", lambda: index)
+    return index
+
+
+def test_legal_dong_resolves_real_applyhome_address_shapes(dong_index):
+    # 지번 주소에 공백이 없는 원천 표기
+    assert _legal_dong_from_addr("서울특별시 강남구 자곡동347-5번지 일원", "강남구") \
+        == ("자곡동", "1168010700")
+    # 전각 공백·전각 괄호가 섞인 도로명 주소
+    assert _legal_dong_from_addr("서울특별시　강서구　화곡로　３０５（화곡동）", "강서구") \
+        == ("화곡동", "1150010200")
+    # 행정동('신정3동')이 적혀도 법정동('신정동')으로 해석한다.
+    assert _legal_dong_from_addr("서울특별시 양천구 신정3동 1150-41번지 일원", "양천구") \
+        == ("신정동", "1147010200")
+    # 'N가' 법정동은 접두인 '인현동'이 아니라 최장일치를 잡아야 한다.
+    assert _legal_dong_from_addr("서울특별시 중구 인현동2가 151-1", "중구") \
+        == ("인현동2가", "1114016400")
+    # 자치구 어간('강동')을 법정동으로 오인하지 않는다.
+    assert _legal_dong_from_addr("서울특별시 강동구 천호동 123", "강동구") \
+        == ("천호동", "1174010100")
+    # 경기 법정리는 이름에 공백이 있어도 매칭되고, 반환은 실거래와 같은 원래 표기다.
+    assert _legal_dong_from_addr("경기도 남양주시 진접읍 연평리 일원", "남양주시") \
+        == ("진접읍 연평리", "4136025329")
+
+
+def test_legal_dong_falls_back_when_address_has_no_legal_dong(dong_index):
+    # 동 정보가 없는 도로명 주소는 bjd_code 없이 자치구 폴백에 맡긴다.
+    assert _legal_dong_from_addr("서울특별시 관악구 신림로 185", "관악구") == (None, None)
+    assert _legal_dong_from_addr(None, "강남구") == (None, None)
+    assert _legal_dong_from_addr("서울특별시 강남구 자곡동 347-5", None) == ("자곡동", None)
 
 
 def test_applyhome_supply_mapping():
@@ -273,3 +322,34 @@ def test_make_hash_is_deterministic_64hex():
     assert h1 == h2
     assert len(h1) == 64
     assert _make_hash("A", "B", 2) != h1
+
+
+def test_collection_sigungu_expands_cities_molit_serves_only_by_district(monkeypatch):
+    """국토부가 시 단위 LAWD로 0건을 주는 부천·화성은 구 코드로 나눠 수집한다."""
+    from jipbyul_collector.common import regions
+
+    monkeypatch.setattr(regions, "active_sigungu",
+                        lambda: {"41190": "부천시", "41590": "화성시", "41135": "성남시 분당구"})
+    regions.collection_sigungu.cache_clear()
+    try:
+        codes = regions.collection_sigungu()
+    finally:
+        regions.collection_sigungu.cache_clear()
+
+    assert codes["41192"] == "부천시"
+    assert codes["41194"] == "부천시"
+    assert codes["41196"] == "부천시"
+    assert codes["41597"] == "화성시"
+    # 세분이 필요없는 지역은 그대로 두고, 0건만 주는 시 코드는 수집 대상에서 빠진다.
+    assert codes["41135"] == "성남시 분당구"
+    assert "41190" not in codes
+    assert "41590" not in codes
+
+
+def test_region_bjd_code_maps_district_collection_back_to_city_level():
+    """거래 bjd_code는 region_code에 FK가 걸려 있어 시 단위 코드로 되돌려야 한다."""
+    from jipbyul_collector.common.regions import region_bjd_code
+
+    assert region_bjd_code("41192") == "4119000000"   # 부천 원미구 → 부천시
+    assert region_bjd_code("41597") == "4159000000"   # 화성 동탄구 → 화성시
+    assert region_bjd_code("11680") == "1168000000"   # 세분 대상 아님

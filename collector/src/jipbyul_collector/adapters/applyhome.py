@@ -10,7 +10,7 @@ import re
 import httpx
 
 from ..common.db import get_conn
-from ..common.regions import active_gu_names, active_sido_names
+from ..common.regions import active_dong_index, active_gu_names, active_sido_names
 from ..common.settings import SERVICE_KEY
 from ..normalize.announcement import upsert_announcement
 from ..normalize.announcement_unit import upsert_units
@@ -29,7 +29,8 @@ _SUPPLY_TYPE_MAP = {
     "오피스텔":     "OFFICETEL",
     "도시형":       "OFFICETEL",
     "신혼희망타운": "PUBLIC_SALE",
-    "국민임대":     "NATIONAL_RENTAL",
+    "국민임대":     "NATIONAL_RENTAL",   # '국민'보다 먼저: 부분일치 우선순위 유지
+    "국민":         "PUBLIC_SALE",       # 국민주택(공공분양·신혼희망타운) HOUSE_DTL_SECD_NM
     "행복주택":     "HAPPY_HOUSE",
     "무순위":       "UNRANKED",
     "잔여세대":     "UNRANKED",
@@ -105,6 +106,8 @@ class ApplyhomeAptAdapter(BaseAdapter):
         scoped_items = [i for i in items if _in_scope(i)]
         count = 0
         for item in scoped_items:
+            gu_name = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names())
+            dong_name, bjd_code = _legal_dong_from_addr(item.get("HSSPLY_ADRES"), gu_name)
             is_new = upsert_announcement(
                 source_code   = self.source_code,
                 source_ref_id = item["PBLANC_NO"],
@@ -112,9 +115,9 @@ class ApplyhomeAptAdapter(BaseAdapter):
                 title         = item.get("HOUSE_NM", ""),
                 supply_type   = _map_supply(item.get("HOUSE_DTL_SECD_NM")
                                             or item.get("HOUSE_SECD_NM")),
-                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
-                bjd_code      = None,
-                dong_name     = _dong_from_addr(item.get("HSSPLY_ADRES")),
+                gu_name       = gu_name,
+                bjd_code      = bjd_code,
+                dong_name     = dong_name,
                 complex_norm  = _complex_norm(item.get("HOUSE_NM")),
                 apply_start   = item.get("RCEPT_BGNDE"),
                 apply_end     = item.get("RCEPT_ENDDE"),
@@ -138,7 +141,7 @@ class ApplyhomeAptAdapter(BaseAdapter):
                 house_manage_no=item.get("HOUSE_MANAGE_NO"),
                 pblanc_no=item.get("PBLANC_NO"),
                 title=item.get("HOUSE_NM"),
-                gu_name=_gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
+                gu_name=gu_name,
                 address=item.get("HSSPLY_ADRES"),
                 planned_move_in=item.get("MVN_PREARNGE_YM"),
             )
@@ -162,15 +165,17 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
         scoped_items = [i for i in items if _in_scope(i)]
         count = 0
         for item in scoped_items:
+            gu_name = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names())
+            dong_name, bjd_code = _legal_dong_from_addr(item.get("HSSPLY_ADRES"), gu_name)
             is_new = upsert_announcement(
                 source_code   = self.source_code,
                 source_ref_id = item["PBLANC_NO"],
                 pblanc_no     = item.get("PBLANC_NO"),
                 title         = item.get("HOUSE_NM", ""),
                 supply_type   = _map_supply(item.get("HOUSE_SECD_NM")),
-                gu_name       = _gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
-                bjd_code      = None,
-                dong_name     = _dong_from_addr(item.get("HSSPLY_ADRES")),
+                gu_name       = gu_name,
+                bjd_code      = bjd_code,
+                dong_name     = dong_name,
                 complex_norm  = _complex_norm(item.get("HOUSE_NM")),
                 apply_start   = item.get("SUBSCRPT_RCEPT_BGNDE") or item.get("GNRL_RCEPT_BGNDE"),
                 apply_end     = item.get("SUBSCRPT_RCEPT_ENDDE") or item.get("GNRL_RCEPT_ENDDE"),
@@ -189,7 +194,7 @@ class ApplyhomeUnrankedAdapter(BaseAdapter):
                 house_manage_no=item.get("HOUSE_MANAGE_NO"),
                 pblanc_no=item.get("PBLANC_NO"),
                 title=item.get("HOUSE_NM"),
-                gu_name=_gu_from_addr(item.get("HSSPLY_ADRES", ""), active_gu_names()),
+                gu_name=gu_name,
                 address=item.get("HSSPLY_ADRES"),
                 planned_move_in=item.get("MVN_PREARNGE_YM"),
             )
@@ -259,9 +264,12 @@ class ApplyhomePblPvtRentAdapter(BaseAdapter):
         ]
         count = 0
         for item, fields in classified_items:
+            dong_name, bjd_code = _legal_dong_from_addr(
+                item.get("HSSPLY_ADRES"), fields["gu_name"])
+            fields["dong_name"] = dong_name
             is_new = upsert_announcement(
                 source_code = self.source_code,
-                bjd_code    = None,
+                bjd_code    = bjd_code,
                 emitter     = self.emit_event,
                 **fields,
             )
@@ -303,6 +311,33 @@ def _dong_from_addr(addr: str | None) -> str | None:
         return None
     m = re.search(r"([가-힣]+동)(?!구)", addr)
     return m.group(1) if m else None
+
+
+def _legal_dong_from_addr(addr: str | None, gu: str | None) -> tuple[str | None, str | None]:
+    """공급위치 주소 → (법정동명, bjd_code). region_code 사전 최장일치.
+
+    원천 주소는 지번('강남구 자곡동347-5')·도로명('강서구 화곡로 305(화곡동)')·전각 공백이
+    섞여 있어 정규식만으로는 안정적이지 않다. 자치구의 법정동 목록을 사전으로 두고
+    긴 이름부터 부분일치시켜 '인현동2가'가 '인현동'에 먼저 걸리는 것을 막는다.
+    직접 일치가 없으면 '신정3동'처럼 행정동이 적힌 경우로 보고 숫자를 지워 한 번 더 찾는다.
+    사전에 없으면 bjd_code는 None이고 호출부는 자치구 단위로 폴백한다.
+
+    경기 읍면 지역의 법정리는 '진접읍 연평리'처럼 이름 안에 공백이 있다. 주소는 공백을
+    지우고 비교하므로 사전 이름의 공백도 지워서 맞춘다. 반환값은 실거래 dong_name과
+    같아야 하므로 공백을 지우지 않은 원래 표기를 돌려준다.
+    """
+    if not addr or not gu:
+        return _dong_from_addr(addr), None
+    packed = re.sub(r"[\s　]", "", addr).replace("（", "(").replace("）", ")")
+    # 자치구명 뒤부터 본다 — '강동구'의 '강동'이 법정동으로 오인되는 것을 막는다.
+    head = packed.find(gu)
+    tail = packed[head + len(gu):] if head >= 0 else packed
+    candidates = active_dong_index().get(gu, ())
+    for text in (tail, re.sub(r"([가-힣]+)[0-9]+동", r"\1동", tail)):
+        for dong_name, bjd_code in candidates:
+            if re.sub(r"\s", "", dong_name) in text:
+                return dong_name, bjd_code
+    return _dong_from_addr(addr), None
 
 
 def _complex_norm(name: str | None) -> str | None:

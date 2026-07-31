@@ -1,6 +1,7 @@
 """수동 collection job의 하위 adapter 실패 전파 PostgreSQL 회귀 테스트."""
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parents[1]))  # collect.py 임포트용
 
@@ -61,3 +62,33 @@ def test_manual_job_is_failed_when_selected_adapter_fails(monkeypatch, postgres_
     assert job["status"] == "FAILED"
     assert job["result_json"]["failed_count"] == 1
     assert job["result_json"]["failure_reasons"][0]["error_code"] == "RUNTIMEERROR"
+
+
+def test_manual_margin_shadow_job_uses_database_boundary(monkeypatch, postgres_get_conn):
+    with postgres_get_conn() as conn:
+        job_id = conn.execute("""
+                INSERT INTO collection_job (source)
+                VALUES ('margin_shadow')
+                RETURNING id
+                """).fetchone()["id"]
+
+    monkeypatch.setattr(
+        collect,
+        "run_margin_shadow",
+        lambda: SimpleNamespace(attempted_count=2, completed_count=2, failed_count=0),
+    )
+    monkeypatch.setattr("jipbyul_collector.common.db.get_conn", postgres_get_conn)
+
+    collect.drain_collection_jobs()
+
+    with postgres_get_conn() as conn:
+        job = conn.execute(
+            "SELECT status, result_json FROM collection_job WHERE id=%s", (job_id,)
+        ).fetchone()
+
+    assert job["status"] == "SUCCESS"
+    assert job["result_json"]["details"] == {
+        "attemptedCount": 2,
+        "completedCount": 2,
+        "failedCount": 0,
+    }

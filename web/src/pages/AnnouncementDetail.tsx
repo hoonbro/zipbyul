@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, DdayBadge, ErrorState, LoadingSwitch, Skeleton, TagBadge, cx } from '../components/ui'
 import { PRESENTATION_TYPE_LABELS, SUPPLY_TYPE_LABELS } from '../lib/constants'
 import { useAnnouncement } from '../lib/hooks'
-import type { AnnouncementOffering, AnnouncementSite } from '../lib/types'
+import type { AnnouncementOffering, AnnouncementSite, PrivateMarginView } from '../lib/types'
 
 function ddayOf(iso: string | null): number | null {
   if (!iso) return null
@@ -43,6 +43,137 @@ function formatWon(won: number): string {
   const eok = Math.floor(manwon / 10_000)
   const rest = manwon % 10_000
   return rest === 0 ? `${eok}억` : `${eok}억 ${rest.toLocaleString()}만`
+}
+
+const PRIVATE_MARGIN_REASON: Record<string, string> = {
+  INSUFFICIENT_COMPARABLES: '비교할 실거래가 적어 정식 판정 기준에는 미달합니다.',
+  TARGET_ATTRIBUTES_INCOMPLETE: '대상 단지의 주소·좌표·준공 정보가 부족합니다.',
+  TARGET_IDENTITY_UNVERIFIED: '공고와 실제 단지가 같은 곳인지 아직 확인되지 않았습니다.',
+  MODEL_UNCALIBRATED: '과거 실거래를 통한 정확도 검증 전 참고값입니다.',
+  COST_BASIS_MISMATCH: '의무 옵션을 포함한 전체 계약금액이 확인되지 않았습니다.',
+  REFERENCE_ONLY: '입주 전 신축이라 확인된 인접 생활권의 준공 아파트를 비교한 참고값입니다.',
+}
+
+function formatManwon(value: number): string {
+  const sign = value < 0 ? '-' : value > 0 ? '+' : ''
+  return `${sign}${formatWon(Math.abs(value) * 10_000)}`
+}
+
+function PrivateMarginSection({ value }: { value: PrivateMarginView }) {
+  const includesNewSupplyReference = value.units.some(
+    (unit) => unit.valuationBasis === 'COMPLETED_HOME_REFERENCE',
+  )
+  return (
+    <section className="rounded-card border border-warn/30 bg-warn/[0.04] p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-base font-extrabold text-ink">안전마진</h2>
+        <TagBadge color="var(--color-warn)">개인용 · 검증 전</TagBadge>
+        <span className="ml-auto font-mono text-[10px] text-faint">계산 {value.calculationDate}</span>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        주변 유사 아파트 실거래와 공고 공급가를 단순 비교한 참고값입니다. 선택 옵션·취득세·중개보수·
+        대출이자는 포함하지 않습니다.
+      </p>
+      {includesNewSupplyReference && (
+        <p className="mt-1 text-[11px] leading-relaxed text-warn">
+          입주 전 신축은 전매·거주의무와 수익공유형 모기지 등 공공분양 조건을 반영하지 않은 가격 비교입니다.
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-col gap-2.5">
+        {value.units.map((unit) => {
+          const available = unit.pointEstimateManwon != null
+          const lowConfidence = unit.transactionCount < 10 || unit.distinctComplexCount < 3
+          const isNewSupplyReference = unit.valuationBasis === 'COMPLETED_HOME_REFERENCE'
+          return (
+            <article key={unit.snapshotId} className="rounded-inner border border-line-card bg-surface px-3.5 py-3">
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                <div>
+                  <p className="text-sm font-extrabold text-ink">
+                    {unit.houseType?.trim() || (unit.areaM2 != null ? `전용 ${unit.areaM2}㎡` : '주택형 미상')}
+                  </p>
+                  {unit.areaM2 != null && unit.houseType && (
+                    <p className="font-mono text-[10px] text-faint">전용 {unit.areaM2}㎡</p>
+                  )}
+                  {isNewSupplyReference && (
+                    <p className="mt-1 text-[10px] font-bold text-warn">분양가 vs 인접 생활권 준공아파트</p>
+                  )}
+                </div>
+                <div className="ml-auto text-right">
+                  {unit.simplePriceDifferenceManwon != null ? (
+                    <>
+                      <p
+                        className={cx(
+                          'font-mono text-base font-extrabold',
+                          unit.simplePriceDifferenceManwon > 0
+                            ? 'text-lime'
+                            : unit.simplePriceDifferenceManwon < 0
+                              ? 'text-down'
+                              : 'text-muted',
+                        )}
+                      >
+                        {formatManwon(unit.simplePriceDifferenceManwon)}
+                      </p>
+                      <p className="text-[10px] text-faint">
+                        공급가 대비 단순 가격차이
+                        {unit.simplePriceDifferenceRatio != null
+                          ? ` · ${(unit.simplePriceDifferenceRatio * 100).toFixed(1)}%`
+                          : ''}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm font-bold text-faint">산출 불가</p>
+                  )}
+                </div>
+              </div>
+
+              {available && (
+                <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 text-xs sm:grid-cols-3">
+                  <div>
+                    <dt className="text-faint">공급가</dt>
+                    <dd className="mt-0.5 font-mono font-bold text-ink">
+                      {unit.supplyAmountManwon != null ? formatManwon(unit.supplyAmountManwon).replace('+', '') : '확인 안 됨'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-faint">
+                      {isNewSupplyReference ? '준공아파트 참고시세' : '비교가격 중앙값'}
+                    </dt>
+                    <dd className="mt-0.5 font-mono font-bold text-ink">
+                      {formatManwon(unit.pointEstimateManwon!).replace('+', '')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-faint">거래 분포</dt>
+                    <dd className="mt-0.5 font-mono font-bold text-ink">
+                      {unit.evidenceP25Manwon != null && unit.evidenceP75Manwon != null
+                        ? `${formatManwon(unit.evidenceP25Manwon).replace('+', '')}–${formatManwon(unit.evidenceP75Manwon).replace('+', '')}`
+                        : '확인 안 됨'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+
+              <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-faint">
+                <span>
+                  표본 {unit.transactionCount}건 · {unit.distinctComplexCount}단지
+                </span>
+                <span className={lowConfidence ? 'font-bold text-warn' : ''}>
+                  {lowConfidence ? '신뢰 낮음' : '검증 전'}
+                </span>
+                {unit.marketAsOfDate && <span>가격 기준일 {unit.marketAsOfDate}</span>}
+              </div>
+              {unit.unavailableReason && (
+                <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                  {PRIVATE_MARGIN_REASON[unit.unavailableReason] ?? '정식 판정 전 참고 결과입니다.'}
+                </p>
+              )}
+            </article>
+          )
+        })}
+      </div>
+    </section>
+  )
 }
 
 /** 최소~최대 금액 요약 (같으면 단일 값). */
@@ -415,6 +546,8 @@ export default function AnnouncementDetail() {
           )}
         </section>
       )}
+
+      {data.privateMargin && <PrivateMarginSection value={data.privateMargin} />}
 
       {/* 일정 — 웹은 가로 스텝, 앱은 세로 타임라인 */}
       <section className="rounded-card border border-line-card bg-surface p-4">

@@ -12,7 +12,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class CollectionJobService {
 
-    private static final Set<String> ALLOWED_SOURCES = Set.of("applyhome", "lh", "molit", "ecos");
+    private static final Set<String> ALLOWED_SOURCES =
+            Set.of("applyhome", "lh", "molit", "ecos", "margin_shadow");
 
     private final CollectionJobStore store;
 
@@ -24,7 +25,8 @@ public class CollectionJobService {
         String source = requestedSource == null ? "" : requestedSource.trim();
         if (!ALLOWED_SOURCES.contains(source)) {
             throw new ApiException(
-                    ErrorCode.INVALID_ENUM, "source는 applyhome/lh/molit/ecos 중 하나여야 합니다.");
+                    ErrorCode.INVALID_ENUM,
+                    "source는 applyhome/lh/molit/ecos/margin_shadow 중 하나여야 합니다.");
         }
         return store.enqueue(source);
     }

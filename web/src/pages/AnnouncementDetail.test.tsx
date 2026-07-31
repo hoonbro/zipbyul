@@ -46,6 +46,7 @@ const base: AnnouncementDetailData = {
   collectedAt: '2026-07-23T07:40:00+09:00',
   updatedAt: '2026-07-23T07:40:00+09:00',
   margin: null,
+  privateMargin: null,
   sites: [],
 }
 
@@ -68,6 +69,82 @@ describe('AnnouncementDetail', () => {
     expect(screen.getByText('분양가상한제')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+  })
+
+  it('개인용 SHADOW 안전마진과 낮은 표본 경고를 함께 표시한다', () => {
+    state.data = {
+      ...base,
+      privateMargin: {
+        publicationId: 12,
+        calculationDate: '2026-07-31',
+        calculatedAt: '2026-07-31T05:30:00+09:00',
+        formulaVersion: 'margin-formula-v2.4-shadow-1',
+        units: [
+          {
+            snapshotId: 85,
+            houseType: '029.6544A',
+            areaM2: 29.65,
+            valuationBasis: 'CURRENT_COMPLETED_OWNERSHIP',
+            supplyAmountManwon: 41_000,
+            pointEstimateManwon: 52_000,
+            evidenceP25Manwon: 49_000,
+            evidenceP75Manwon: 55_000,
+            simplePriceDifferenceManwon: 11_000,
+            simplePriceDifferenceRatio: 11_000 / 52_000,
+            transactionCount: 8,
+            distinctComplexCount: 2,
+            unavailableReason: 'INSUFFICIENT_COMPARABLES',
+            marketAsOfDate: '2026-06-30',
+            evidenceCutoffDate: '2026-06-16',
+          },
+        ],
+      },
+    } satisfies AnnouncementDetailData
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: '안전마진' })).toBeInTheDocument()
+    expect(screen.getByText('개인용 · 검증 전')).toBeInTheDocument()
+    expect(screen.getByText('+1억 1,000만')).toBeInTheDocument()
+    expect(screen.getByText('표본 8건 · 2단지')).toBeInTheDocument()
+    expect(screen.getByText('신뢰 낮음')).toBeInTheDocument()
+    expect(screen.getByText(/정식 판정 기준에는 미달/)).toBeInTheDocument()
+  })
+
+  it('입주 전 신축은 인접 준공아파트 참고값과 공공분양 제약 경고를 표시한다', () => {
+    state.data = {
+      ...base,
+      privateMargin: {
+        publicationId: 24,
+        calculationDate: '2026-07-31',
+        calculatedAt: '2026-07-31T12:00:00+09:00',
+        formulaVersion: 'margin-formula-v2.4-shadow-1',
+        units: [
+          {
+            snapshotId: 86,
+            houseType: '059.0000A',
+            areaM2: 59,
+            valuationBasis: 'COMPLETED_HOME_REFERENCE',
+            supplyAmountManwon: 68_238,
+            pointEstimateManwon: 143_218,
+            evidenceP25Manwon: 120_000,
+            evidenceP75Manwon: 154_000,
+            simplePriceDifferenceManwon: 74_980,
+            simplePriceDifferenceRatio: 0.5235,
+            transactionCount: 76,
+            distinctComplexCount: 7,
+            unavailableReason: 'REFERENCE_ONLY',
+            marketAsOfDate: '2026-06-16',
+            evidenceCutoffDate: '2026-06-16',
+          },
+        ],
+      },
+    } satisfies AnnouncementDetailData
+    renderPage()
+
+    expect(screen.getByText('분양가 vs 인접 생활권 준공아파트')).toBeInTheDocument()
+    expect(screen.getByText('준공아파트 참고시세')).toBeInTheDocument()
+    expect(screen.getByText(/수익공유형 모기지/)).toBeInTheDocument()
+    expect(screen.getByText(/확인된 인접 생활권/)).toBeInTheDocument()
   })
 
   it('다단지 임대 공고의 사이트·주택형·임대 조건을 렌더링한다', () => {
